@@ -227,3 +227,6 @@ __marimo__/
 
 # Backups
 *.bak
+
+# Data exports
+data.json
