@@ -1,437 +1,60 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Fossil List - Hominin Characters Database</title>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-            background-color: #f5f7fa;
-            color: #2d3748;
-            line-height: 1.6;
-        }
-        .navbar {
-            background: white;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-            padding: 1rem 0;
-            position: sticky;
-            top: 0;
-            z-index: 100;
-        }
-        .navbar .container {
-            max-width: 1400px;
-            margin: 0 auto;
-            padding: 0 20px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-        }
-        .navbar-brand {
-            font-size: 1.5rem;
-            font-weight: 700;
-            color: #2563eb;
-            text-decoration: none;
-        }
-        .navbar-links {
-            display: flex;
-            gap: 2rem;
-            align-items: center;
-        }
-        .navbar-links a {
-            color: #4b5563;
-            text-decoration: none;
-            font-weight: 500;
-            transition: color 0.2s;
-        }
-        .navbar-links a:hover {
-            color: #2563eb;
-        }
-        .container {
-            max-width: 1400px;
-            margin: 0 auto;
-            padding: 2rem 20px;
-        }
-        .page-header {
-            margin-bottom: 2rem;
-        }
-        .page-title {
-            font-size: 2rem;
-            font-weight: 700;
-            color: #1e293b;
-            margin-bottom: 0.5rem;
-        }
-        .page-subtitle {
-            color: #64748b;
-            font-size: 1rem;
-        }
-        .filters-section {
-            background: white;
-            padding: 1.5rem;
-            border-radius: 8px;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-            margin-bottom: 2rem;
-        }
-        .filters-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-            gap: 1rem;
-            margin-bottom: 1rem;
-        }
-        .filter-group {
-            display: flex;
-            flex-direction: column;
-            gap: 0.5rem;
-        }
-        .filter-group label {
-            font-weight: 600;
-            color: #475569;
-            font-size: 0.875rem;
-        }
-        .filter-group select,
-        .filter-group input[type="text"] {
-            padding: 0.5rem;
-            border: 1px solid #cbd5e1;
-            border-radius: 0.375rem;
-            font-size: 0.875rem;
-            transition: border-color 0.2s;
-        }
-        .filter-group select:focus,
-        .filter-group input[type="text"]:focus {
-            outline: none;
-            border-color: #2563eb;
-        }
-        .filter-actions {
-            display: flex;
-            gap: 0.5rem;
-            margin-top: 1rem;
-        }
-        .btn {
-            padding: 0.5rem 1rem;
-            border-radius: 0.375rem;
-            font-weight: 500;
-            font-size: 0.875rem;
-            cursor: pointer;
-            transition: all 0.2s;
-            text-decoration: none;
-            display: inline-block;
-            border: none;
-        }
-        .btn-primary {
-            background: #2563eb;
-            color: white;
-        }
-        .btn-primary:hover {
-            background: #1d4ed8;
-        }
-        .btn-secondary {
-            background: #e2e8f0;
-            color: #475569;
-        }
-        .btn-secondary:hover {
-            background: #cbd5e1;
-        }
-        .results-info {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 1rem;
-            color: #64748b;
-        }
-        .fossils-grid {
-            display: grid;
-            gap: 1rem;
-        }
-        .fossil-card {
-            background: white;
-            padding: 1.5rem;
-            border-radius: 0.5rem;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-            transition: all 0.2s;
-            border-left: 3px solid #2563eb;
-        }
-        .fossil-card:hover {
-            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
-        }
-        .fossil-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: start;
-            margin-bottom: 1rem;
-            gap: 1rem;
-        }
-        .fossil-title {
-            flex: 1;
-        }
-        .fossil-id {
-            font-size: 1.25rem;
-            font-weight: 700;
-            color: #1e293b;
-            margin-bottom: 0.25rem;
-        }
-        .fossil-link {
-            color: #2563eb;
-            text-decoration: none;
-            font-weight: 600;
-        }
-        .fossil-link:hover {
-            text-decoration: underline;
-        }
-        .fossil-element {
-            color: #64748b;
-            font-size: 0.875rem;
-        }
-        .fossil-badges {
-            display: flex;
-            gap: 0.5rem;
-            flex-wrap: wrap;
-        }
-        .badge {
-            padding: 0.25rem 0.75rem;
-            border-radius: 0.375rem;
-            font-size: 0.875rem;
-            font-weight: 500;
-        }
-        .badge-taxon {
-            background: #dbeafe;
-            color: #1e40af;
-        }
-        .badge-region {
-            background: #fce7f3;
-            color: #9f1239;
-        }
-        .badge-side {
-            background: #e0e7ff;
-            color: #4338ca;
-        }
-        .fossil-info {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-            gap: 0.75rem;
-            margin-top: 1rem;
-            padding-top: 1rem;
-            border-top: 1px solid #e2e8f0;
-        }
-        .info-item {
-            display: flex;
-            flex-direction: column;
-            gap: 0.25rem;
-        }
-        .info-label {
-            font-size: 0.75rem;
-            color: #64748b;
-            font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: 0.025em;
-        }
-        .info-value {
-            color: #1e293b;
-            font-weight: 500;
-        }
-        .pagination {
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            gap: 0.5rem;
-            margin-top: 2rem;
-        }
-        .pagination a,
-        .pagination span {
-            padding: 0.5rem 0.75rem;
-            border-radius: 0.375rem;
-            text-decoration: none;
-            font-weight: 500;
-            font-size: 0.875rem;
-        }
-        .pagination a {
-            background: white;
-            color: #2563eb;
-            border: 1px solid #cbd5e1;
-        }
-        .pagination a:hover {
-            background: #f1f5f9;
-        }
-        .pagination .current {
-            background: #2563eb;
-            color: white;
-            border: 1px solid #2563eb;
-        }
-        .no-results {
-            text-align: center;
-            padding: 3rem;
-            background: white;
-            border-radius: 0.5rem;
-            color: #94a3b8;
-        }
-        @media (max-width: 768px) {
-            .navbar-links {
-                gap: 1rem;
-            }
-            .filters-grid {
-                grid-template-columns: 1fr;
-            }
-            .fossil-header {
-                flex-direction: column;
-            }
-        }
-    </style>
-</head>
-<body>
-    <nav class="navbar">
-        <div class="container">
-            <a href="{% url 'hcdb:home' %}" class="navbar-brand">🧬 Hominin Characters</a>
-            <div class="navbar-links">
-                <a href="{% url 'hcdb:character_list' %}">Characters</a>
-                <a href="{% url 'hcdb:fossil_list' %}">Fossils</a>
-                <a href="{% url 'hcdb:browse_by_taxon' %}">Browse by Taxon</a>
-            </div>
-        </div>
-    </nav>
+{% extends 'hcdb/base.html' %}
 
-    <div class="container">
-        <div class="page-header">
-            <h1 class="page-title">Fossil Database</h1>
-            <p class="page-subtitle">Browse and search hominin fossil specimens</p>
-        </div>
+{% block title %}Fossils - HominIndex{% endblock %}
 
-        <div class="filters-section">
-            <form method="get" action="{% url 'hcdb:fossil_list' %}">
-                <div class="filters-grid">
-                    <div class="filter-group">
-                        <label for="search">Search Fossils</label>
-                        <input type="text"
-                               id="search"
-                               name="search"
-                               placeholder="Search by ID, element, or site..."
-                               value="{{ search_query }}">
-                    </div>
+{% block content %}
+<div class="page-head">
+    <h1>Fossil specimens</h1>
+    <p class="lede">Catalogued hominin specimens and the character states recorded for them.</p>
+</div>
 
-                    <div class="filter-group">
-                        <label for="taxon">Taxon</label>
-                        <select id="taxon" name="taxon">
-                            <option value="">All Taxa</option>
-                            {% for value, label in taxa.items %}
-                                <option value="{{ value }}" {% if current_taxon == value %}selected{% endif %}>
-                                    {{ label }}
-                                </option>
-                            {% endfor %}
-                        </select>
-                    </div>
-
-                    <div class="filter-group">
-                        <label for="region">Anatomical Region</label>
-                        <select id="region" name="region">
-                            <option value="">All Regions</option>
-                            {% for value, label in regions.items %}
-                                <option value="{{ value }}" {% if current_region == value %}selected{% endif %}>
-                                    {{ label }}
-                                </option>
-                            {% endfor %}
-                        </select>
-                    </div>
-
-                    <div class="filter-group">
-                        <label for="side">Side</label>
-                        <select id="side" name="side">
-                            <option value="">All Sides</option>
-                            {% for value, label in sides.items %}
-                                <option value="{{ value }}" {% if current_side == value %}selected{% endif %}>
-                                    {{ label }}
-                                </option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                </div>
-
-                <div class="filter-actions">
-                    <button type="submit" class="btn btn-primary">Apply Filters</button>
-                    <a href="{% url 'hcdb:fossil_list' %}" class="btn btn-secondary">Clear Filters</a>
-                </div>
-            </form>
-        </div>
-
-        <div class="results-info">
-            <span>{{ page_obj.paginator.count }} fossil(s) found</span>
-            {% if page_obj.has_other_pages %}
-                <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
-            {% endif %}
-        </div>
-
-        {% if fossils %}
-            <div class="fossils-grid">
-                {% for fossil in fossils %}
-                    <div class="fossil-card">
-                        <div class="fossil-header">
-                            <div class="fossil-title">
-                                <div class="fossil-id">
-                                    <a href="{% url 'hcdb:fossil_detail' fossil.pk %}" class="fossil-link">
-                                        {{ fossil.fossil_id }}
-                                    </a>
-                                </div>
-                                {% if fossil.element_type %}
-                                    <div class="fossil-element">{{ fossil.element_type }}</div>
-                                {% endif %}
-                            </div>
-                            <div class="fossil-badges">
-                                {% if fossil.taxon %}
-                                    <span class="badge badge-taxon">{{ fossil.get_taxon_display }}</span>
-                                {% endif %}
-                                {% if fossil.anatomical_region %}
-                                    <span class="badge badge-region">{{ fossil.get_anatomical_region_display }}</span>
-                                {% endif %}
-                                {% if fossil.side %}
-                                    <span class="badge badge-side">{{ fossil.get_side_display }}</span>
-                                {% endif %}
-                            </div>
-                        </div>
-
-                        <div class="fossil-info">
-                            {% if fossil.site %}
-                                <div class="info-item">
-                                    <span class="info-label">Site</span>
-                                    <span class="info-value">{{ fossil.site }}</span>
-                                </div>
-                            {% endif %}
-                            {% if fossil.country %}
-                                <div class="info-item">
-                                    <span class="info-label">Country</span>
-                                    <span class="info-value">{{ fossil.country }}</span>
-                                </div>
-                            {% endif %}
-                            <div class="info-item">
-                                <span class="info-label">Character States</span>
-                                <span class="info-value">{{ fossil.character_states.count }}</span>
-                            </div>
-                        </div>
-                    </div>
-                {% endfor %}
-            </div>
-
-            {% if page_obj.has_other_pages %}
-                <div class="pagination">
-                    {% if page_obj.has_previous %}
-                        <a href="?page=1{% if search_query %}&search={{ search_query }}{% endif %}{% if current_taxon %}&taxon={{ current_taxon }}{% endif %}{% if current_region %}&region={{ current_region }}{% endif %}{% if current_side %}&side={{ current_side }}{% endif %}">First</a>
-                        <a href="?page={{ page_obj.previous_page_number }}{% if search_query %}&search={{ search_query }}{% endif %}{% if current_taxon %}&taxon={{ current_taxon }}{% endif %}{% if current_region %}&region={{ current_region }}{% endif %}{% if current_side %}&side={{ current_side }}{% endif %}">Previous</a>
-                    {% endif %}
-
-                    <span class="current">{{ page_obj.number }}</span>
-
-                    {% if page_obj.has_next %}
-                        <a href="?page={{ page_obj.next_page_number }}{% if search_query %}&search={{ search_query }}{% endif %}{% if current_taxon %}&taxon={{ current_taxon }}{% endif %}{% if current_region %}&region={{ current_region }}{% endif %}{% if current_side %}&side={{ current_side }}{% endif %}">Next</a>
-                        <a href="?page={{ page_obj.paginator.num_pages }}{% if search_query %}&search={{ search_query }}{% endif %}{% if current_taxon %}&taxon={{ current_taxon }}{% endif %}{% if current_region %}&region={{ current_region }}{% endif %}{% if current_side %}&side={{ current_side }}{% endif %}">Last</a>
-                    {% endif %}
-                </div>
-            {% endif %}
-        {% else %}
-            <div class="no-results">
-                <p>No fossils found matching your criteria.</p>
-            </div>
-        {% endif %}
+<form class="filters panel" method="get">
+    <div class="field field--grow">
+        <label for="search">Catalog number, element or description</label>
+        <input type="search" id="search" name="search" value="{{ search_query }}" placeholder="e.g. KNM-ER 3954, molar">
     </div>
-</body>
-</html>
+    <div class="field">
+        <label for="taxon">Taxon</label>
+        <select id="taxon" name="taxon">
+            <option value="">All taxa</option>
+            {% for value, label in taxa.items %}<option value="{{ value }}" {% if current_taxon == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+    </div>
+    <div class="field">
+        <label for="region">Region</label>
+        <select id="region" name="region">
+            <option value="">All regions</option>
+            {% for value, label in regions.items %}<option value="{{ value }}" {% if current_region == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+    </div>
+    <div class="filters__actions">
+        <button type="submit" class="btn">Filter</button>
+        {% if search_query or current_taxon or current_region %}<a href="{% url 'hcdb:fossil_list' %}" class="btn btn--quiet">Clear</a>{% endif %}
+    </div>
+</form>
+
+<p class="results-line"><span>{{ page_obj.paginator.count }} specimen{{ page_obj.paginator.count|pluralize }}</span></p>
+
+{% if fossils %}
+<div class="table-wrap">
+    <table class="data">
+        <thead><tr><th>Specimen</th><th>Taxon</th><th>Element</th><th>Region</th><th class="num">Age</th><th class="num">Scores</th></tr></thead>
+        <tbody>
+            {% for fossil in fossils %}
+            <tr>
+                <td class="primary"><a href="{% url 'hcdb:fossil_detail' fossil.pk %}">{{ fossil.fossil_id }}</a></td>
+                <td>{% if fossil.taxon %}<i>{{ fossil.get_taxon_display }}</i>{% else %}<span class="muted">—</span>{% endif %}</td>
+                <td>{{ fossil.element_type|default:"—" }}</td>
+                <td>{% if fossil.anatomical_region %}<span class="region" data-region="{{ fossil.anatomical_region }}">{{ fossil.get_anatomical_region_display }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+                <td class="num">{{ fossil.age|default:"—" }}</td>
+                <td class="num">{{ fossil.score_count }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% include 'hcdb/_pagination.html' %}
+{% else %}
+<p class="empty">No specimens match these filters. <a href="{% url 'hcdb:fossil_list' %}">Clear the filters</a> to see all specimens.</p>
+{% endif %}
+{% endblock %}

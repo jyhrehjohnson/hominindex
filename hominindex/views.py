@@ -1,3 +1,4 @@
+import re
 from django.shortcuts import render
 from django.http import JsonResponse
 from django.views import generic
@@ -10,10 +11,24 @@ from .models import (Character, CharacterState, Fossil, FossilCharacterState,
 # Home page view
 def home(request):
     """Public home page with overview statistics"""
+    total_characters = Character.objects.count()
+    by_region = dict(Character.objects.values_list('anatomical_region').annotate(n=Count('id')))
+    region_counts = []
+    for code, label in Character._meta.get_field('anatomical_region').choices:
+        region_counts.append({'code': code, 'label': label, 'count': by_region.get(code, 0)})
+    unscored = sum(n for code, n in by_region.items() if not code)
+    if unscored:
+        region_counts.append({'code': '', 'label': 'Not recorded', 'count': unscored})
+    for r in region_counts:
+        r['share'] = round(100 * r['count'] / total_characters, 2) if total_characters else 0
     context = {
-        'total_characters': Character.objects.count(),
+        'total_characters': total_characters,
         'total_fossils': Fossil.objects.count(),
         'total_states': CharacterState.objects.count(),
+        'total_elements': SkeletalElement.objects.count(),
+        'total_publications': Publication.objects.count(),
+        'total_fossil_scores': FossilCharacterState.objects.count(),
+        'region_counts': region_counts,
         'taxa_list': Fossil.objects.values_list('taxon', flat=True).distinct().exclude(taxon=''),
     }
     return render(request, 'hcdb/home.html', context)
@@ -25,10 +40,12 @@ class CharacterListView(generic.ListView):
     model = Character
     template_name = 'hcdb/character_list.html'
     context_object_name = 'characters'
-    paginate_by = 20
+    paginate_by = 50
     
     def get_queryset(self):
-        queryset = Character.objects.all().prefetch_related('states', 'skeletal_elements')
+        queryset = (Character.objects.all().prefetch_related('skeletal_elements')
+                    .annotate(state_count=Count('states', distinct=True),
+                              source_count=Count('character_publications__publication', distinct=True)))
         
         # Filter by anatomical region
         region = self.request.GET.get('region')
@@ -91,7 +108,10 @@ class CharacterDetailView(generic.DetailView):
         character = self.get_object()
         
         # Get all states for this character
-        context['states'] = character.states.all().order_by('state_order', 'state_code')
+        context['states'] = (character.states.all()
+                             .annotate(fossil_count=Count('fossil_character_states__fossil', distinct=True),
+                                       taxon_count=Count('taxon_scores', distinct=True))
+                             .order_by('state_order', 'state_code'))
         
         # Get fossils that have any of these states
         context['fossils'] = Fossil.objects.filter(
@@ -134,10 +154,10 @@ class FossilListView(generic.ListView):
     model = Fossil
     template_name = 'hcdb/fossil_list.html'
     context_object_name = 'fossils'
-    paginate_by = 20
+    paginate_by = 50
     
     def get_queryset(self):
-        queryset = Fossil.objects.all().prefetch_related('character_states')
+        queryset = Fossil.objects.all().annotate(score_count=Count('fossil_character_states'))
         
         # Filter by taxon
         taxon = self.request.GET.get('taxon')
@@ -172,6 +192,9 @@ class FossilListView(generic.ListView):
         context['current_taxon'] = self.request.GET.get('taxon', '')
         context['current_region'] = self.request.GET.get('region', '')
         context['search_query'] = self.request.GET.get('search', '')
+        params = self.request.GET.copy()
+        params.pop('page', None)
+        context['filter_query'] = params.urlencode()
         return context
 
 
@@ -220,12 +243,14 @@ def browse_by_taxon(request):
 # Search view
 def search(request):
     """Universal search across characters and fossils"""
-    query = request.GET.get('q', '')
+    query = request.GET.get('q', '').strip()
     
     context = {
         'query': query,
         'characters': [],
         'fossils': [],
+        'elements': [],
+        'publications': [],
     }
     
     if query:
@@ -234,14 +259,20 @@ def search(request):
             Q(character__icontains=query) |
             Q(description__icontains=query) |
             Q(skeletal_element__icontains=query)
-        )[:10]
+        ).prefetch_related('skeletal_elements').order_by('character')[:25]
         
         # Search fossils
         context['fossils'] = Fossil.objects.filter(
             Q(fossil_id__icontains=query) |
             Q(short_description__icontains=query) |
             Q(element_type__icontains=query)
-        )[:10]
+        ).order_by('fossil_id')[:25]
+
+        context['elements'] = SkeletalElement.objects.filter(name__icontains=query).order_by('name')
+        context['publications'] = Publication.objects.filter(
+            Q(authors__icontains=query) | Q(title__icontains=query) |
+            Q(journal__icontains=query) | Q(citation_key__icontains=query)
+        ).order_by('year', 'authors')
     
     return render(request, 'hcdb/search.html', context)
 
@@ -254,13 +285,13 @@ def bone_data(request, uberon_id):
     """API endpoint to get bone data by Uberon ID"""
     # Get fossils with this Uberon ID
     fossils = Fossil.objects.filter(uberon_ID=uberon_id).values(
-        'fossil_id', 'taxon', 'element_type', 'anatomical_region', 
+        'id', 'fossil_id', 'taxon', 'element_type', 'anatomical_region', 
         'short_description', 'age'
     )
     
     # Get characters with this Uberon ID
     characters = Character.objects.filter(uberon_ID=uberon_id).values(
-        'character', 'skeletal_element', 'anatomical_region', 
+        'id', 'character', 'skeletal_element', 'anatomical_region', 
         'character_type', 'description'
     )
     
@@ -359,6 +390,13 @@ class PublicationDetailView(generic.DetailView):
         for character, group in groupby(links, key=lambda link: link.character):
             group = list(group)
             rows.append({'character': character, 'links': group})
+        def source_order(row):
+            numbers = [l.character_number for l in row['links'] if l.character_number]
+            if not numbers:
+                return (1, '', 0, row['character'].character.lower())
+            m = re.match(r'([^0-9]*)([0-9]+)', numbers[0])
+            return (0, m.group(1), int(m.group(2)), '') if m else (0, numbers[0], 0, '')
+        rows.sort(key=source_order)
         context['rows'] = rows
         context['elements'] = (SkeletalElement.objects
                                .filter(characters__character_publications__publication=pub)
@@ -367,4 +405,71 @@ class PublicationDetailView(generic.DetailView):
         context['role_counts'] = (pub.character_publications.values('role')
                                   .annotate(n=Count('id')).order_by('role'))
         context['role_labels'] = dict(CharacterPublication._meta.get_field('role').choices)
+        return context
+
+
+# ---------------------------------------------------------------------------
+# Character states (public pages)
+# ---------------------------------------------------------------------------
+
+class CharacterStateListView(generic.ListView):
+    """Every character state, with how many specimens and taxon codings carry it"""
+    model = CharacterState
+    template_name = 'hcdb/state_list.html'
+    context_object_name = 'states'
+    paginate_by = 50
+
+    def get_queryset(self):
+        qs = (CharacterState.objects.select_related('character')
+              .annotate(fossil_count=Count('fossil_character_states__fossil', distinct=True),
+                        taxon_count=Count('taxon_scores', distinct=True)))
+        search = self.request.GET.get('search')
+        if search:
+            qs = qs.filter(Q(state_name__icontains=search) | Q(state_description__icontains=search) |
+                           Q(character__character__icontains=search))
+        region = self.request.GET.get('region')
+        if region:
+            qs = qs.filter(character__anatomical_region=region)
+        if self.request.GET.get('derived') == '1':
+            qs = qs.filter(is_derived=True)
+        if self.request.GET.get('scored') == '1':
+            qs = qs.filter(fossil_count__gt=0)
+        return qs.order_by('character__character', 'state_order', 'state_code')
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['regions'] = dict(Character._meta.get_field('anatomical_region').choices)
+        context['current_region'] = self.request.GET.get('region', '')
+        context['search_query'] = self.request.GET.get('search', '')
+        context['derived_only'] = self.request.GET.get('derived') == '1'
+        context['scored_only'] = self.request.GET.get('scored') == '1'
+        params = self.request.GET.copy()
+        params.pop('page', None)
+        context['filter_query'] = params.urlencode()
+        return context
+
+
+class CharacterStateDetailView(generic.DetailView):
+    """One state: its character, the other states of that character, and who has it"""
+    model = CharacterState
+    template_name = 'hcdb/state_detail.html'
+    context_object_name = 'state'
+
+    def get_queryset(self):
+        return CharacterState.objects.select_related('character')
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        state = self.object
+        context['siblings'] = (state.character.states.all()
+                               .annotate(fossil_count=Count('fossil_character_states__fossil', distinct=True))
+                               .order_by('state_order', 'state_code'))
+        context['fossil_scores'] = (state.fossil_character_states
+                                    .select_related('fossil', 'publication')
+                                    .order_by('fossil__fossil_id'))
+        context['taxon_scores'] = (state.taxon_scores
+                                   .select_related('publication')
+                                   .prefetch_related('states')
+                                   .order_by('taxon', 'publication__year'))
+        context['elements'] = state.character.skeletal_elements.all()
         return context

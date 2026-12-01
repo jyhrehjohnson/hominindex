@@ -14,7 +14,8 @@ Two steps:
          --name-column Character --number-column Label --write-mapping sources/strait2004_mapping.csv
    Open the mapping file. Only rows with a character_id are imported:
      exact       the names match; character_id is filled in
-     check       near-identical spelling (e.g. Antero-medial / Anteromedial); filled in, but confirm it
+     check       near-identical spelling (e.g. Antero-medial / Anteromedial) or the same words in another
+                 order (Inclination of foramen magnum / Foramen magnum inclination); filled in, but confirm it
      suggestion  a similar name that may be a different character (e.g. Premolar vs. Molar crown area);
                  NOT filled in - copy suggested_id into character_id only if it is the same character
      none        no similar name in the database; fill in character_id yourself or leave blank to skip
@@ -44,19 +45,32 @@ from django.db import transaction
 from hcdb.models import Character, CharacterPublication, CharacterState, Publication, TaxonCharacterState
 
 MISSING = {'', '?'}
-INAPPLICABLE = {'-', '–', 'n/a', 'na'}
+INAPPLICABLE = {'-', '–', 'n/a'}
+NA_WORDS = {'na'}  # "NA": missing data by default (R/Excel export); see --na-means
+BRACKETED = re.compile(r'[({\[](\d+)[)}\]]')  # Nexus/PAUP polymorphism, e.g. (01) or {123}
 VARIABLE_WORDS = {'variable', 'polymorphic'}
 SPLIT = re.compile(r'\s*(?:/|&|,|\+|\bor\b)\s*')
+
+
+STOPWORDS = {'a', 'an', 'the', 'of', 'in', 'at', 'to', 'and', 'on', 'for', 'relative', 'least', 'presumptive',
+             'males', 'male'}
+
+
+def words(name):
+    """Content words, ignoring order: 'Height of the masseter origin' == 'Masseter origin height'."""
+    return frozenset(w for w in norm(name).split() if w not in STOPWORDS)
 
 
 def norm(name):
     return ' '.join(re.sub(r'[^a-z0-9 ]', ' ', name.lower()).split())
 
 
-def parse_code(raw):
+def parse_code(raw, na_means='missing'):
     """Return (status, list of code tokens, note)."""
     code = raw.strip()
     low = code.lower()
+    if low in NA_WORDS:
+        return ('NA', [], '') if na_means == 'inapplicable' else ('MISSING', [], '')
     if low in MISSING:
         return 'MISSING', [], ''
     if low in INAPPLICABLE:
@@ -65,6 +79,10 @@ def parse_code(raw):
         return 'UNMAPPED', [], 'Composite coding for more than one taxon'
     if low in VARIABLE_WORDS:
         return 'POLY', [], 'Coded as variable in the source'
+    m = BRACKETED.fullmatch(code)
+    if m:  # (01) = polymorphic or uncertain between single-digit states 0 and 1
+        tokens = list(dict.fromkeys(m.group(1)))
+        return ('POLY', tokens, '') if len(tokens) > 1 else ('SCORED', tokens, '')
     tokens = [t for t in SPLIT.split(code) if t]
     # a state code is a number (0, 1, 12) or a single letter (A, B); anything else is a word
     if not tokens or not all(re.fullmatch(r'\d+|[A-Za-z]', t) for t in tokens):
@@ -94,6 +112,8 @@ class Command(BaseCommand):
                             help="Link codes to this database's states (only if the source uses the same numbering)")
         parser.add_argument('--prune-pooled-links', action='store_true',
                             help="Remove this source's Character-definition links to characters not in the matrix")
+        parser.add_argument('--na-means', choices=['missing', 'inapplicable'], default='missing',
+                            help='How to read "NA" cells (default: missing data, as in R/Excel exports)')
         parser.add_argument('--commit', action='store_true', help='Write to the database (default: dry run)')
 
     # ---- reading ---------------------------------------------------------------
@@ -136,6 +156,10 @@ class Command(BaseCommand):
         for c in db:
             by_norm.setdefault(norm(c.character), []).append(c)
         names = list(by_norm)
+        db_words = [(words(c.character), c) for c in db]
+        by_words = {}
+        for ws, c in db_words:
+            by_words.setdefault(ws, []).append(c)
         counts = Counter()
         digits = lambda s: re.findall(r'\d+', s)
         with open(path, 'w', newline='', encoding='utf-8') as f:
@@ -150,17 +174,34 @@ class Command(BaseCommand):
                     counts['exact'] += 1
                     continue
                 best = difflib.get_close_matches(n, names, n=1, cutoff=threshold)
-                if best:
+                sim = difflib.SequenceMatcher(None, n, best[0]).ratio() if best else 0
+                if best and sim >= 0.95 and digits(n) == digits(best[0]) and len(by_norm[best[0]]) == 1:
+                    # near-identical spelling (e.g. Antero-medial / Anteromedial): filled in, but check it
                     c = by_norm[best[0]][0]
-                    sim = difflib.SequenceMatcher(None, n, best[0]).ratio()
-                    if sim >= 0.95 and digits(n) == digits(best[0]) and len(by_norm[best[0]]) == 1:
-                        # near-identical spelling (e.g. Antero-medial / Anteromedial): filled in, but check it
-                        w.writerow([i, ch['number'], ch['name'], c.pk, '', c.character, f'{sim:.2f}', 'check'])
-                        counts['check'] += 1
-                    else:
-                        # only a suggestion: copy suggested_id into character_id if it is the same character
-                        w.writerow([i, ch['number'], ch['name'], '', c.pk, c.character, f'{sim:.2f}', 'suggestion'])
-                        counts['suggestion'] += 1
+                    w.writerow([i, ch['number'], ch['name'], c.pk, '', c.character, f'{sim:.2f}', 'check'])
+                    counts['check'] += 1
+                    continue
+                ws = words(ch['name'])
+                same = by_words.get(ws, []) if ws else []
+                if len(same) == 1 and digits(n) == digits(norm(same[0].character)):
+                    # same words in another order (e.g. Inclination of foramen magnum / Foramen magnum
+                    # inclination): filled in, but check it
+                    c = same[0]
+                    w.writerow([i, ch['number'], ch['name'], c.pk, '', c.character, '1.00', 'check'])
+                    counts['check'] += 1
+                    continue
+                if best:
+                    # only a suggestion: copy suggested_id into character_id if it is the same character
+                    c = by_norm[best[0]][0]
+                    w.writerow([i, ch['number'], ch['name'], '', c.pk, c.character, f'{sim:.2f}', 'suggestion'])
+                    counts['suggestion'] += 1
+                    continue
+                # most shared content words (e.g. Postglenoid process size and position / Postglenoid process size)
+                score, c = max(((len(ws & cw) / len(ws | cw), c) for cw, c in db_words if ws | cw),
+                               key=lambda t: t[0], default=(0, None))
+                if c is not None and score >= 0.5:
+                    w.writerow([i, ch['number'], ch['name'], '', c.pk, c.character, f'{score:.2f}', 'suggestion'])
+                    counts['suggestion'] += 1
                 else:
                     w.writerow([i, ch['number'], ch['name'], '', '', '', '', 'none'])
                     counts['none'] += 1
@@ -216,7 +257,7 @@ class Command(BaseCommand):
                 continue
             for taxon in taxa:
                 raw = ch['codes'].get(taxon, '')
-                status, tokens, note = parse_code(raw)
+                status, tokens, note = parse_code(raw, opts['na_means'])
                 linked = []
                 if opts['map_states'] and tokens:
                     found = [states.get(char.pk, {}).get(t.lower()) for t in tokens]

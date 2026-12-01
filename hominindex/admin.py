@@ -14,7 +14,7 @@ from django.db.models import Q
 
 
 #  set the header of the admin page
-admin.site.site_header = "Known Hominin Characters Database"
+admin.site.site_header = "HominIndex"
 
 # Define custom resources for better import/export control
 class CharacterResource(resources.ModelResource):

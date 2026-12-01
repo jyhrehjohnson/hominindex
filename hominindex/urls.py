@@ -10,6 +10,10 @@ urlpatterns = [
     # Character URLs
     path('characters/', views.CharacterListView.as_view(), name='character_list'),
     path('characters/<int:pk>/', views.CharacterDetailView.as_view(), name='character_detail'),
+
+    # Character state URLs
+    path('states/', views.CharacterStateListView.as_view(), name='state_list'),
+    path('states/<int:pk>/', views.CharacterStateDetailView.as_view(), name='state_detail'),
     
     # Fossil URLs
     path('fossils/', views.FossilListView.as_view(), name='fossil_list'),
