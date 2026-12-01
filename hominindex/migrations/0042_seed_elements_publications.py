@@ -56,10 +56,10 @@ def roles_for(notes):
 
 
 def seed(apps, schema_editor):
-    Character = apps.get_model('hcdb', 'Character')
-    SkeletalElement = apps.get_model('hcdb', 'SkeletalElement')
-    Publication = apps.get_model('hcdb', 'Publication')
-    CharacterPublication = apps.get_model('hcdb', 'CharacterPublication')
+    Character = apps.get_model('hominindex', 'Character')
+    SkeletalElement = apps.get_model('hominindex', 'SkeletalElement')
+    Publication = apps.get_model('hominindex', 'Publication')
+    CharacterPublication = apps.get_model('hominindex', 'CharacterPublication')
 
     # --- skeletal elements ---
     regions = {}
@@ -94,15 +94,15 @@ def seed(apps, schema_editor):
 
 
 def unseed(apps, schema_editor):
-    apps.get_model('hcdb', 'CharacterPublication').objects.all().delete()
-    apps.get_model('hcdb', 'Publication').objects.all().delete()
-    apps.get_model('hcdb', 'Character').skeletal_elements.through.objects.all().delete()
-    apps.get_model('hcdb', 'SkeletalElement').objects.all().delete()
+    apps.get_model('hominindex', 'CharacterPublication').objects.all().delete()
+    apps.get_model('hominindex', 'Publication').objects.all().delete()
+    apps.get_model('hominindex', 'Character').skeletal_elements.through.objects.all().delete()
+    apps.get_model('hominindex', 'SkeletalElement').objects.all().delete()
 
 
 class Migration(migrations.Migration):
     dependencies = [
-        ('hcdb', '0041_skeletalelement_publication'),
+        ('hominindex', '0041_skeletalelement_publication'),
     ]
     operations = [
         migrations.RunPython(seed, unseed),

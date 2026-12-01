@@ -15,7 +15,7 @@ def _id():
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('hcdb', '0040_alter_character_taxa_found_alter_fossil_taxon'),
+        ('hominindex', '0040_alter_character_taxa_found_alter_fossil_taxon'),
     ]
 
     operations = [
@@ -65,8 +65,8 @@ class Migration(migrations.Migration):
                 ('notes', models.TextField(blank=True, null=True)),
                 ('created_at', models.DateTimeField(auto_now_add=True)),
                 ('updated_at', models.DateTimeField(auto_now=True)),
-                ('character', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='character_publications', to='hcdb.character')),
-                ('publication', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='character_publications', to='hcdb.publication')),
+                ('character', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='character_publications', to='hominindex.character')),
+                ('publication', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='character_publications', to='hominindex.publication')),
             ],
             options={
                 'verbose_name': 'Character Publication',
@@ -78,11 +78,11 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='character',
             name='publications',
-            field=models.ManyToManyField(blank=True, help_text='Publications that define, describe or use this character', related_name='characters', through='hcdb.CharacterPublication', to='hcdb.publication'),
+            field=models.ManyToManyField(blank=True, help_text='Publications that define, describe or use this character', related_name='characters', through='hominindex.CharacterPublication', to='hominindex.publication'),
         ),
         migrations.AddField(
             model_name='character',
             name='skeletal_elements',
-            field=models.ManyToManyField(blank=True, help_text='Skeletal element(s) this character is scored on', related_name='characters', to='hcdb.skeletalelement'),
+            field=models.ManyToManyField(blank=True, help_text='Skeletal element(s) this character is scored on', related_name='characters', to='hominindex.skeletalelement'),
         ),
     ]

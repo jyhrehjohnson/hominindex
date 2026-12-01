@@ -1,0 +1,108 @@
+{% extends 'hominindex/base.html' %}
+
+{% block title %}{{ state.state_name }} ({{ state.character.character }}) - Character states - HominIndex{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <a class="backlink" href="{% url 'hominindex:state_list' %}">All character states</a>
+    <h1><span class="state state--title">{% include 'hominindex/_cell.html' with code=state.state_code derived=state.is_derived %}<span>{{ state.state_name }}</span></span></h1>
+    <p class="lede">A state of <a href="{% url 'hominindex:character_detail' state.character.pk %}">{{ state.character.character }}</a>{% if state.state_description %}: {{ state.state_description }}{% else %}.{% endif %}</p>
+</div>
+
+<div class="detail">
+    <div class="detail__main">
+        <section class="section" aria-labelledby="sib-h">
+            <div class="section__head">
+                <h2 id="sib-h">All states of this character</h2>
+                <span class="section__count">{{ siblings|length }}</span>
+            </div>
+            <div class="table-wrap">
+                <table class="data">
+                    <thead><tr><th>Code</th><th>State</th><th class="num">Specimens</th></tr></thead>
+                    <tbody>
+                        {% for s in siblings %}
+                        <tr{% if s.pk == state.pk %} class="is-current" aria-current="true"{% endif %}>
+                            <td>{% include 'hominindex/_cell.html' with code=s.state_code derived=s.is_derived %}</td>
+                            <td class="primary">{% if s.pk == state.pk %}{{ s.state_name }} <span class="small muted">(this state)</span>{% else %}<a href="{% url 'hominindex:state_detail' s.pk %}">{{ s.state_name }}</a>{% endif %}</td>
+                            <td class="num">{{ s.fossil_count }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="section" aria-labelledby="spec-h">
+            <div class="section__head">
+                <h2 id="spec-h">Specimens with this state</h2>
+                <span class="section__count">{{ fossil_scores|length }}</span>
+            </div>
+            {% if fossil_scores %}
+            <div class="table-wrap">
+                <table class="data">
+                    <thead><tr><th>Specimen</th><th>Taxon</th><th>Source</th><th>Confidence</th></tr></thead>
+                    <tbody>
+                        {% for fs in fossil_scores %}
+                        <tr>
+                            <td class="primary"><a href="{% url 'hominindex:fossil_detail' fs.fossil.pk %}">{{ fs.fossil.fossil_id }}</a></td>
+                            <td>{% if fs.fossil.taxon %}<i>{{ fs.fossil.get_taxon_display }}</i>{% else %}<span class="muted">—</span>{% endif %}</td>
+                            <td>{% if fs.publication %}<a href="{% url 'hominindex:publication_detail' fs.publication.pk %}">{{ fs.publication }}</a>{% if fs.page %} <span class="small muted">{{ fs.page }}</span>{% endif %}{% else %}<span class="muted">Database observation</span>{% endif %}</td>
+                            <td>{{ fs.get_confidence_display|default:"—" }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p class="empty">No specimen has been scored with this state yet.</p>
+            {% endif %}
+        </section>
+
+        <section class="section" aria-labelledby="tax-h">
+            <div class="section__head">
+                <h2 id="tax-h">Species coded with this state</h2>
+                <span class="section__count">{{ taxon_scores|length }}</span>
+            </div>
+            {% if taxon_scores %}
+            <div class="table-wrap">
+                <table class="data">
+                    <thead><tr><th>Taxon</th><th>Source</th><th>Code in source</th><th>Note</th></tr></thead>
+                    <tbody>
+                        {% for t in taxon_scores %}
+                        <tr>
+                            <td class="primary">{{ t.taxon }}</td>
+                            <td><a href="{% url 'hominindex:publication_detail' t.publication.pk %}">{{ t.publication }}</a></td>
+                            <td><span class="cells">{% for st in t.states.all %}{% include 'hominindex/_cell.html' with code=st.state_code %}{% endfor %}</span></td>
+                            <td class="small muted">{% if t.status == 'POLY' %}Polymorphic or uncertain: coded with more than one state.{% endif %}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p class="empty">No species-level coding has been linked to this state yet. Codings link to states when a matrix is imported with --map-states.</p>
+            {% endif %}
+        </section>
+
+        {% if state.notes %}
+        <section class="section" aria-labelledby="notes-h">
+            <div class="section__head"><h2 id="notes-h">Notes</h2></div>
+            <div class="prose">{{ state.notes|linebreaks }}</div>
+        </section>
+        {% endif %}
+    </div>
+
+    <aside class="detail__aside panel" aria-label="State facts">
+        <dl class="facts">
+            <div><dt>Character</dt><dd><a href="{% url 'hominindex:character_detail' state.character.pk %}">{{ state.character.character }}</a></dd></div>
+            <div><dt>Code</dt><dd>{% include 'hominindex/_cell.html' with code=state.state_code derived=state.is_derived %}</dd></div>
+            <div><dt>Polarity</dt><dd>{% if state.is_derived %}Derived{% else %}Not marked as derived{% endif %}</dd></div>
+            {% if state.state_order or state.state_order == 0 %}<div><dt>Order</dt><dd class="num">{{ state.state_order }}</dd></div>{% endif %}
+            <div><dt>Anatomical region</dt><dd>{% if state.character.anatomical_region %}<span class="region" data-region="{{ state.character.anatomical_region }}">{{ state.character.get_anatomical_region_display }}</span>{% else %}<span class="muted">Not recorded</span>{% endif %}</dd></div>
+            <div><dt>Skeletal element</dt><dd>{% for el in elements %}<a href="{% url 'hominindex:element_detail' el.pk %}">{{ el.name }}</a>{% if not forloop.last %}, {% endif %}{% empty %}<span class="muted">Not recorded</span>{% endfor %}</dd></div>
+            <div><dt>Specimens</dt><dd class="num">{{ fossil_scores|length }}</dd></div>
+            <div><dt>Taxon codings</dt><dd class="num">{{ taxon_scores|length }}</dd></div>
+        </dl>
+    </aside>
+</div>
+{% endblock %}

@@ -31,14 +31,14 @@ def home(request):
         'region_counts': region_counts,
         'taxa_list': Fossil.objects.values_list('taxon', flat=True).distinct().exclude(taxon=''),
     }
-    return render(request, 'hcdb/home.html', context)
+    return render(request, 'hominindex/home.html', context)
 
 
 # Character views
 class CharacterListView(generic.ListView):
     """List all characters with filtering options"""
     model = Character
-    template_name = 'hcdb/character_list.html'
+    template_name = 'hominindex/character_list.html'
     context_object_name = 'characters'
     paginate_by = 50
     
@@ -100,7 +100,7 @@ class CharacterListView(generic.ListView):
 class CharacterDetailView(generic.DetailView):
     """Detailed view of a single character"""
     model = Character
-    template_name = 'hcdb/character_detail.html'
+    template_name = 'hominindex/character_detail.html'
     context_object_name = 'character'
     
     def get_context_data(self, **kwargs):
@@ -152,7 +152,7 @@ class CharacterDetailView(generic.DetailView):
 class FossilListView(generic.ListView):
     """List all fossils with filtering options"""
     model = Fossil
-    template_name = 'hcdb/fossil_list.html'
+    template_name = 'hominindex/fossil_list.html'
     context_object_name = 'fossils'
     paginate_by = 50
     
@@ -201,7 +201,7 @@ class FossilListView(generic.ListView):
 class FossilDetailView(generic.DetailView):
     """Detailed view of a single fossil"""
     model = Fossil
-    template_name = 'hcdb/fossil_detail.html'
+    template_name = 'hominindex/fossil_detail.html'
     context_object_name = 'fossil'
     
     def get_context_data(self, **kwargs):
@@ -237,7 +237,7 @@ def browse_by_taxon(request):
     context = {
         'taxa_data': taxa_data
     }
-    return render(request, 'hcdb/browse_by_taxon.html', context)
+    return render(request, 'hominindex/browse_by_taxon.html', context)
 
 
 # Search view
@@ -274,12 +274,12 @@ def search(request):
             Q(journal__icontains=query) | Q(citation_key__icontains=query)
         ).order_by('year', 'authors')
     
-    return render(request, 'hcdb/search.html', context)
+    return render(request, 'hominindex/search.html', context)
 
 
 def skeleton_view(request):
     """Render the interactive skeleton template"""
-    return render(request, 'hcdb/skeleton_explorer.html')  # Note: hcdb/ prefix
+    return render(request, 'hominindex/skeleton_explorer.html')  # Note: hominindex/ prefix
 
 def bone_data(request, uberon_id):
     """API endpoint to get bone data by Uberon ID"""
@@ -313,7 +313,7 @@ def bone_data(request, uberon_id):
 class SkeletalElementListView(generic.ListView):
     """All skeletal elements, with how many characters are scored on each"""
     model = SkeletalElement
-    template_name = 'hcdb/element_list.html'
+    template_name = 'hominindex/element_list.html'
     context_object_name = 'elements'
 
     def get_queryset(self):
@@ -333,7 +333,7 @@ class SkeletalElementListView(generic.ListView):
 class SkeletalElementDetailView(generic.DetailView):
     """One skeletal element: its characters and the publications that use them"""
     model = SkeletalElement
-    template_name = 'hcdb/element_detail.html'
+    template_name = 'hominindex/element_detail.html'
     context_object_name = 'element'
 
     def get_context_data(self, **kwargs):
@@ -354,7 +354,7 @@ class SkeletalElementDetailView(generic.DetailView):
 class PublicationListView(generic.ListView):
     """All publications/sources, with how many characters each contributes"""
     model = Publication
-    template_name = 'hcdb/publication_list.html'
+    template_name = 'hominindex/publication_list.html'
     context_object_name = 'publications'
 
     def get_queryset(self):
@@ -375,7 +375,7 @@ class PublicationListView(generic.ListView):
 class PublicationDetailView(generic.DetailView):
     """One publication: every character it defines, describes or uses, and how"""
     model = Publication
-    template_name = 'hcdb/publication_detail.html'
+    template_name = 'hominindex/publication_detail.html'
     context_object_name = 'publication'
 
     def get_context_data(self, **kwargs):
@@ -415,7 +415,7 @@ class PublicationDetailView(generic.DetailView):
 class CharacterStateListView(generic.ListView):
     """Every character state, with how many specimens and taxon codings carry it"""
     model = CharacterState
-    template_name = 'hcdb/state_list.html'
+    template_name = 'hominindex/state_list.html'
     context_object_name = 'states'
     paginate_by = 50
 
@@ -452,7 +452,7 @@ class CharacterStateListView(generic.ListView):
 class CharacterStateDetailView(generic.DetailView):
     """One state: its character, the other states of that character, and who has it"""
     model = CharacterState
-    template_name = 'hcdb/state_detail.html'
+    template_name = 'hominindex/state_detail.html'
     context_object_name = 'state'
 
     def get_queryset(self):

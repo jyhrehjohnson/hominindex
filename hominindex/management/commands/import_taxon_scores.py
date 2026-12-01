@@ -42,7 +42,7 @@ from collections import Counter
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from hcdb.models import Character, CharacterPublication, CharacterState, Publication, TaxonCharacterState
+from hominindex.models import Character, CharacterPublication, CharacterState, Publication, TaxonCharacterState
 
 MISSING = {'', '?'}
 INAPPLICABLE = {'-', '–', 'n/a'}

@@ -1,6 +1,6 @@
 from django.apps import AppConfig
 
 
-class hcdbConfig(AppConfig):
+class HominindexConfig(AppConfig):
     default_auto_field = 'django.db.models.BigAutoField'
-    name = 'hcdb'
+    name = 'hominindex'

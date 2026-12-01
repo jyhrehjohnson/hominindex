@@ -1,0 +1,68 @@
+{% extends 'hominindex/base.html' %}
+
+{% block title %}{% if query %}"{{ query }}" - {% endif %}Search - HominIndex{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <h1>{% if query %}Results for "{{ query }}"{% else %}Search{% endif %}</h1>
+    {% if not query %}<p class="lede">Search characters, fossil specimens, skeletal elements and publications.</p>{% endif %}
+</div>
+
+<form class="filters panel" action="{% url 'hominindex:search' %}" method="get" role="search">
+    <div class="field field--grow">
+        <label for="q">Search for</label>
+        <input type="search" id="q" name="q" value="{{ query }}" placeholder="A character, specimen, element or author">
+    </div>
+    <div class="filters__actions"><button type="submit" class="btn">Search</button></div>
+</form>
+
+{% if query %}
+    {% if not characters and not fossils and not elements and not publications %}
+    <p class="empty">Nothing matches "{{ query }}". Try a shorter word, such as "molar" or "Strait", or browse the <a href="{% url 'hominindex:character_list' %}">character list</a>.</p>
+    {% endif %}
+
+    {% if characters %}
+    <section class="section">
+        <div class="section__head"><h2>Characters</h2><span class="section__count">{{ characters|length }}{% if characters|length == 25 %}+{% endif %}</span></div>
+        <div class="table-wrap"><table class="data">
+            <thead><tr><th>Character</th><th>Region</th><th>Skeletal element</th></tr></thead>
+            <tbody>{% for c in characters %}<tr>
+                <td class="primary"><a href="{% url 'hominindex:character_detail' c.pk %}">{{ c.character }}</a></td>
+                <td>{% if c.anatomical_region %}<span class="region" data-region="{{ c.anatomical_region }}">{{ c.get_anatomical_region_display }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+                <td>{% for el in c.skeletal_elements.all %}<a href="{% url 'hominindex:element_detail' el.pk %}">{{ el.name }}</a>{% if not forloop.last %}, {% endif %}{% empty %}<span class="muted">{{ c.skeletal_element|default:"—" }}</span>{% endfor %}</td>
+            </tr>{% endfor %}</tbody>
+        </table></div>
+        {% if characters|length == 25 %}<p class="small table-more"><a href="{% url 'hominindex:character_list' %}?search={{ query|urlencode }}">See all matching characters</a></p>{% endif %}
+    </section>
+    {% endif %}
+
+    {% if fossils %}
+    <section class="section">
+        <div class="section__head"><h2>Fossil specimens</h2><span class="section__count">{{ fossils|length }}{% if fossils|length == 25 %}+{% endif %}</span></div>
+        <div class="table-wrap"><table class="data">
+            <thead><tr><th>Specimen</th><th>Taxon</th><th>Element</th></tr></thead>
+            <tbody>{% for f in fossils %}<tr>
+                <td class="primary"><a href="{% url 'hominindex:fossil_detail' f.pk %}">{{ f.fossil_id }}</a></td>
+                <td>{% if f.taxon %}<i>{{ f.get_taxon_display }}</i>{% else %}<span class="muted">—</span>{% endif %}</td>
+                <td>{{ f.element_type|default:"—" }}</td>
+            </tr>{% endfor %}</tbody>
+        </table></div>
+        {% if fossils|length == 25 %}<p class="small table-more"><a href="{% url 'hominindex:fossil_list' %}?search={{ query|urlencode }}">See all matching specimens</a></p>{% endif %}
+    </section>
+    {% endif %}
+
+    {% if elements %}
+    <section class="section">
+        <div class="section__head"><h2>Skeletal elements</h2><span class="section__count">{{ elements|length }}</span></div>
+        <ul class="linklist">{% for e in elements %}<li><a href="{% url 'hominindex:element_detail' e.pk %}">{{ e.name }}</a></li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+
+    {% if publications %}
+    <section class="section">
+        <div class="section__head"><h2>Publications</h2><span class="section__count">{{ publications|length }}</span></div>
+        <ul class="linklist">{% for p in publications %}<li><a href="{% url 'hominindex:publication_detail' p.pk %}">{{ p }}</a></li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+{% endif %}
+{% endblock %}

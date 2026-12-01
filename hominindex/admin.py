@@ -168,7 +168,7 @@ class PublicationAdmin(ImportExportModelAdmin, admin.ModelAdmin):
         if not obj or not obj.pk:
             return 'Save the publication first, then link characters to it.'
         n = obj.character_publications.count()
-        url = reverse('admin:hcdb_characterpublication_changelist') + f'?publication__id__exact={obj.pk}'
+        url = reverse('admin:hominindex_characterpublication_changelist') + f'?publication__id__exact={obj.pk}'
         return format_html('<a href="{}">View or edit the {} character links for this publication</a>', url, n)
     linked_characters.short_description = 'Character links'
 
@@ -350,8 +350,8 @@ class FossilAdmin(ImportExportModelAdmin, admin.ModelAdmin):
         if not obj or not obj.pk:
             return 'Save the fossil first, then add character scores.'
         n = obj.fossil_character_states.count()
-        list_url = reverse('admin:hcdb_fossilcharacterstate_changelist') + f'?fossil__id__exact={obj.pk}'
-        add_url = reverse('admin:hcdb_fossilcharacterstate_add') + f'?fossil={obj.pk}'
+        list_url = reverse('admin:hominindex_fossilcharacterstate_changelist') + f'?fossil__id__exact={obj.pk}'
+        add_url = reverse('admin:hominindex_fossilcharacterstate_add') + f'?fossil={obj.pk}'
         return format_html('<a href="{}">View or edit the {} character scores for this fossil</a>'
                            ' &nbsp;|&nbsp; <a href="{}">Add a score</a>', list_url, n, add_url)
     character_scores.short_description = 'Character scores'
@@ -449,14 +449,14 @@ def home(request):
         'total_states': CharacterState.objects.count(),
         'taxa_list': Fossil.objects.values_list('taxon', flat=True).distinct().exclude(taxon=''),
     }
-    return render(request, 'hcdb/home.html', context)
+    return render(request, 'hominindex/home.html', context)
 
 
 # Character views
 class CharacterListView(generic.ListView):
     """List all characters with filtering options"""
     model = Character
-    template_name = 'hcdb/character_list.html'
+    template_name = 'hominindex/character_list.html'
     context_object_name = 'characters'
     paginate_by = 20
     
@@ -497,7 +497,7 @@ class CharacterListView(generic.ListView):
 class CharacterDetailView(generic.DetailView):
     """Detailed view of a single character"""
     model = Character
-    template_name = 'hcdb/character_detail.html'
+    template_name = 'hominindex/character_detail.html'
     context_object_name = 'character'
     
     def get_context_data(self, **kwargs):
@@ -519,7 +519,7 @@ class CharacterDetailView(generic.DetailView):
 class FossilListView(generic.ListView):
     """List all fossils with filtering options"""
     model = Fossil
-    template_name = 'hcdb/fossil_list.html'
+    template_name = 'hominindex/fossil_list.html'
     context_object_name = 'fossils'
     paginate_by = 20
     
@@ -565,7 +565,7 @@ class FossilListView(generic.ListView):
 class FossilDetailView(generic.DetailView):
     """Detailed view of a single fossil"""
     model = Fossil
-    template_name = 'hcdb/fossil_detail.html'
+    template_name = 'hominindex/fossil_detail.html'
     context_object_name = 'fossil'
     
     def get_context_data(self, **kwargs):
@@ -601,7 +601,7 @@ def browse_by_taxon(request):
     context = {
         'taxa_data': taxa_data
     }
-    return render(request, 'hcdb/browse_by_taxon.html', context)
+    return render(request, 'hominindex/browse_by_taxon.html', context)
 
 
 # Search view
@@ -630,7 +630,7 @@ def search(request):
             Q(element_type__icontains=query)
         )[:10]
     
-    return render(request, 'hcdb/search.html', context)
+    return render(request, 'hominindex/search.html', context)
 
 
 # Legacy view for items (keep if needed)

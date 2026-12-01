@@ -1,0 +1,1 @@
+{# One state code drawn as a matrix cell. Pass code (and optionally derived). #}{% if code == '?' or code == '' %}<span class="cell cell--missing" title="Missing or unknown">?</span>{% elif code == '-' %}<span class="cell cell--na" title="Inapplicable">–</span>{% else %}<span class="cell{% if derived %} cell--derived{% endif %}">{{ code }}</span>{% endif %}

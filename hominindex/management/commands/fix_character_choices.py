@@ -1,5 +1,5 @@
 from django.core.management.base import BaseCommand
-from hcdb.models import Character
+from hominindex.models import Character
 
 
 class Command(BaseCommand):

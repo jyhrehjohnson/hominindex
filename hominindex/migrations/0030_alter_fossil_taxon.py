@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('hcdb', '0029_fossil_age_fossil_long_description_and_more'),
+        ('hominindex', '0029_fossil_age_fossil_long_description_and_more'),
     ]
 
     operations = [

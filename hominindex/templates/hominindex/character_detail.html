@@ -1,11 +1,11 @@
-{% extends 'hcdb/base.html' %}
+{% extends 'hominindex/base.html' %}
 
 {% block title %}{{ character.character }} - Characters - HominIndex{% endblock %}
 {% block description %}{{ character.description|default:character.character|truncatewords:30 }}{% endblock %}
 
 {% block content %}
 <div class="page-head">
-    <a class="backlink" href="{% url 'hcdb:character_list' %}">All characters</a>
+    <a class="backlink" href="{% url 'hominindex:character_list' %}">All characters</a>
     <h1>{{ character.character }}</h1>
     {% if character.description %}<p class="lede">{{ character.description }}</p>{% endif %}
 </div>
@@ -25,8 +25,8 @@
                     <tbody>
                         {% for state in states %}
                         <tr>
-                            <td>{% include 'hcdb/_cell.html' with code=state.state_code derived=state.is_derived %}</td>
-                            <td class="primary"><a href="{% url 'hcdb:state_detail' state.pk %}">{{ state.state_name }}</a>{% if state.is_derived %} <span class="tag">Derived</span>{% endif %}</td>
+                            <td>{% include 'hominindex/_cell.html' with code=state.state_code derived=state.is_derived %}</td>
+                            <td class="primary"><a href="{% url 'hominindex:state_detail' state.pk %}">{{ state.state_name }}</a>{% if state.is_derived %} <span class="tag">Derived</span>{% endif %}</td>
                             <td>{{ state.state_description|default:"" }}{% if state.notes %}<div class="small muted">{{ state.notes }}</div>{% endif %}</td>
                             <td class="num">{{ state.fossil_count }}</td>
                             <td class="num">{{ state.taxon_count }}</td>
@@ -54,7 +54,7 @@
                     <tbody>
                         {% for row in source_rows %}
                         <tr>
-                            <td class="primary"><a href="{% url 'hcdb:publication_detail' row.publication.pk %}">{{ row.publication }}</a></td>
+                            <td class="primary"><a href="{% url 'hominindex:publication_detail' row.publication.pk %}">{{ row.publication }}</a></td>
                             <td>{% for link in row.links %}<span class="tag">{{ link.get_role_display }}</span>{% endfor %}</td>
                             <td class="num">{% for link in row.links %}{% if link.character_number %}{{ link.character_number }} {% endif %}{% endfor %}</td>
                             <td>{% for link in row.links %}{% if link.page %}{{ link.page }} {% endif %}{% endfor %}</td>
@@ -77,7 +77,7 @@
             </div>
             {% if taxon_rows %}
                 {% for row in taxon_rows %}
-                <h3 class="subhead"><a href="{% url 'hcdb:publication_detail' row.publication.pk %}">{{ row.publication }}</a></h3>
+                <h3 class="subhead"><a href="{% url 'hominindex:publication_detail' row.publication.pk %}">{{ row.publication }}</a></h3>
                 <div class="table-wrap">
                     <table class="data data--codings">
                         <colgroup><col class="c-taxon"><col class="c-code"><col class="c-state"><col></colgroup>
@@ -86,7 +86,7 @@
                             {% for t in row.scores %}
                             <tr>
                                 <td>{{ t.taxon }}</td>
-                                <td>{% if t.states.all %}<span class="cells">{% for st in t.states.all %}{% include 'hcdb/_cell.html' with code=st.state_code %}{% endfor %}</span>{% elif t.status == 'MISSING' %}{% include 'hcdb/_cell.html' with code='?' %}{% elif t.status == 'NA' %}{% include 'hcdb/_cell.html' with code='-' %}{% elif t.raw_code|length <= 3 %}<span class="cell">{{ t.raw_code }}</span>{% else %}{{ t.raw_code }}{% endif %}</td>
+                                <td>{% if t.states.all %}<span class="cells">{% for st in t.states.all %}{% include 'hominindex/_cell.html' with code=st.state_code %}{% endfor %}</span>{% elif t.status == 'MISSING' %}{% include 'hominindex/_cell.html' with code='?' %}{% elif t.status == 'NA' %}{% include 'hominindex/_cell.html' with code='-' %}{% elif t.raw_code|length <= 3 %}<span class="cell">{{ t.raw_code }}</span>{% else %}{{ t.raw_code }}{% endif %}</td>
                                 <td>{% for st in t.states.all %}{{ st.state_name }}{% if not forloop.last %} or {% endif %}{% empty %}<span class="muted">—</span>{% endfor %}</td>
                                 <td class="small muted">{% if t.status == 'POLY' %}Polymorphic or uncertain. {% endif %}{{ t.notes|default:"" }}</td>
                             </tr>
@@ -112,9 +112,9 @@
                     <tbody>
                         {% for fs in fossil_scores %}
                         <tr>
-                            <td class="primary"><a href="{% url 'hcdb:fossil_detail' fs.fossil.pk %}">{{ fs.fossil.fossil_id }}</a></td>
-                            <td><span class="state">{% include 'hcdb/_cell.html' with code=fs.character_state.state_code derived=fs.character_state.is_derived %}{{ fs.character_state.state_name }}</span></td>
-                            <td>{% if fs.publication %}<a href="{% url 'hcdb:publication_detail' fs.publication.pk %}">{{ fs.publication }}</a>{% if fs.page %} <span class="small muted">{{ fs.page }}</span>{% endif %}{% else %}<span class="muted">Database observation</span>{% endif %}</td>
+                            <td class="primary"><a href="{% url 'hominindex:fossil_detail' fs.fossil.pk %}">{{ fs.fossil.fossil_id }}</a></td>
+                            <td><span class="state">{% include 'hominindex/_cell.html' with code=fs.character_state.state_code derived=fs.character_state.is_derived %}{{ fs.character_state.state_name }}</span></td>
+                            <td>{% if fs.publication %}<a href="{% url 'hominindex:publication_detail' fs.publication.pk %}">{{ fs.publication }}</a>{% if fs.page %} <span class="small muted">{{ fs.page }}</span>{% endif %}{% else %}<span class="muted">Database observation</span>{% endif %}</td>
                             <td>{{ fs.get_confidence_display|default:"—" }}</td>
                         </tr>
                         {% endfor %}
@@ -137,7 +137,7 @@
     <aside class="detail__aside panel" aria-label="Character facts">
         <dl class="facts">
             <div><dt>Anatomical region</dt><dd>{% if character.anatomical_region %}<span class="region" data-region="{{ character.anatomical_region }}">{{ character.get_anatomical_region_display }}</span>{% else %}<span class="muted">Not recorded</span>{% endif %}</dd></div>
-            <div><dt>Skeletal element</dt><dd>{% for el in elements %}<a href="{% url 'hcdb:element_detail' el.pk %}">{{ el.name }}</a>{% if not forloop.last %}, {% endif %}{% empty %}{{ character.skeletal_element|default:"Not recorded" }}{% endfor %}</dd></div>
+            <div><dt>Skeletal element</dt><dd>{% for el in elements %}<a href="{% url 'hominindex:element_detail' el.pk %}">{{ el.name }}</a>{% if not forloop.last %}, {% endif %}{% empty %}{{ character.skeletal_element|default:"Not recorded" }}{% endfor %}</dd></div>
             <div><dt>Character type</dt><dd>{{ character.get_character_type_display|default:"Not recorded" }}</dd></div>
             <div><dt>Ordering</dt><dd>{{ character.get_multistate_type_display|default:"Not recorded" }}</dd></div>
             <div><dt>Designation</dt><dd>{{ character.get_character_designation_display|default:"Not recorded" }}</dd></div>

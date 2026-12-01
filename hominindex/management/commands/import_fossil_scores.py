@@ -28,7 +28,7 @@ from datetime import date
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from hcdb.models import Character, CharacterState, Fossil, FossilCharacterState, Publication
+from hominindex.models import Character, CharacterState, Fossil, FossilCharacterState, Publication
 
 COLUMNS = ['fossil_id', 'character_id', 'character', 'state_code', 'source', 'page',
            'confidence', 'assigned_by', 'assigned_date', 'notes']

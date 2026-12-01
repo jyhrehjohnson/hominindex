@@ -1,4 +1,4 @@
-{% extends 'hcdb/base.html' %}
+{% extends 'hominindex/base.html' %}
 
 {% block title %}Publications - HominIndex{% endblock %}
 
@@ -15,7 +15,7 @@
     </div>
     <div class="filters__actions">
         <button type="submit" class="btn">Search</button>
-        {% if search_query %}<a href="{% url 'hcdb:publication_list' %}" class="btn btn--quiet">Clear</a>{% endif %}
+        {% if search_query %}<a href="{% url 'hominindex:publication_list' %}" class="btn btn--quiet">Clear</a>{% endif %}
     </div>
 </form>
 
@@ -27,16 +27,16 @@
             {% for pub in publications %}
             <tr>
                 <td class="num">{{ pub.year|default:"—" }}</td>
-                <td class="primary"><a href="{% url 'hcdb:publication_detail' pub.pk %}">{{ pub.authors }}</a></td>
+                <td class="primary"><a href="{% url 'hominindex:publication_detail' pub.pk %}">{{ pub.authors }}</a></td>
                 <td>{{ pub.title|default:"" }}</td>
                 <td>{% if pub.journal %}<i>{{ pub.journal }}</i>{% endif %}</td>
-                <td class="num"><a href="{% url 'hcdb:character_list' %}?publication={{ pub.pk }}">{{ pub.character_count }}</a></td>
+                <td class="num"><a href="{% url 'hominindex:character_list' %}?publication={{ pub.pk }}">{{ pub.character_count }}</a></td>
             </tr>
             {% endfor %}
         </tbody>
     </table>
 </div>
 {% else %}
-<p class="empty">No publications match "{{ search_query }}". <a href="{% url 'hcdb:publication_list' %}">Show all publications</a>.</p>
+<p class="empty">No publications match "{{ search_query }}". <a href="{% url 'hominindex:publication_list' %}">Show all publications</a>.</p>
 {% endif %}
 {% endblock %}

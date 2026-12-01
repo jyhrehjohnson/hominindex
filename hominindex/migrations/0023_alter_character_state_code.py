@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('hcdb', '0022_alter_character_skeletal_element'),
+        ('hominindex', '0022_alter_character_skeletal_element'),
     ]
 
     operations = [

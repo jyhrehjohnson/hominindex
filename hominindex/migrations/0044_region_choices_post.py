@@ -6,13 +6,13 @@ from django.db import migrations, models
 
 def pc_to_post(apps, schema_editor):
     for model in ('Fossil', 'Character'):
-        apps.get_model('hcdb', model).objects.filter(anatomical_region='PC').update(anatomical_region='POST')
+        apps.get_model('hominindex', model).objects.filter(anatomical_region='PC').update(anatomical_region='POST')
 
 
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("hcdb", "0043_fossil_score_source_taxoncharacterstate"),
+        ("hominindex", "0043_fossil_score_source_taxoncharacterstate"),
     ]
 
     operations = [

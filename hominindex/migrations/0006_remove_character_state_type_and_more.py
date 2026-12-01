@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('hcdb', '0005_character_taxa_found'),
+        ('hominindex', '0005_character_taxa_found'),
     ]
 
     operations = [

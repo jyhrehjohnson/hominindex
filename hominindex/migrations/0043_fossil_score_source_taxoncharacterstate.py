@@ -7,7 +7,7 @@ import django.db.models.deletion
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("hcdb", "0042_seed_elements_publications"),
+        ("hominindex", "0042_seed_elements_publications"),
     ]
 
     operations = [
@@ -34,7 +34,7 @@ class Migration(migrations.Migration):
                 null=True,
                 on_delete=django.db.models.deletion.PROTECT,
                 related_name="fossil_scores",
-                to="hcdb.publication",
+                to="hominindex.publication",
             ),
         ),
         migrations.AlterUniqueTogether(
@@ -102,7 +102,7 @@ class Migration(migrations.Migration):
                     models.ForeignKey(
                         on_delete=django.db.models.deletion.CASCADE,
                         related_name="taxon_scores",
-                        to="hcdb.character",
+                        to="hominindex.character",
                     ),
                 ),
                 (
@@ -111,7 +111,7 @@ class Migration(migrations.Migration):
                         help_text="Source of this coding",
                         on_delete=django.db.models.deletion.PROTECT,
                         related_name="taxon_scores",
-                        to="hcdb.publication",
+                        to="hominindex.publication",
                     ),
                 ),
                 (
@@ -120,7 +120,7 @@ class Migration(migrations.Migration):
                         blank=True,
                         help_text="Database state(s) this code corresponds to (two or more if polymorphic)",
                         related_name="taxon_scores",
-                        to="hcdb.characterstate",
+                        to="hominindex.characterstate",
                     ),
                 ),
             ],

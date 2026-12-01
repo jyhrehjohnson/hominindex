@@ -7,7 +7,7 @@ import django.db.models.deletion
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('hcdb', '0015_character_character_significance'),
+        ('hominindex', '0015_character_character_significance'),
     ]
 
     operations = [
@@ -23,7 +23,7 @@ class Migration(migrations.Migration):
                 ('notes', models.TextField(blank=True, null=True)),
                 ('created_at', models.DateTimeField(auto_now_add=True)),
                 ('updated_at', models.DateTimeField(auto_now=True)),
-                ('character_state', models.ForeignKey(blank=True, help_text='Associated character state selection', null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='fossils', to='hcdb.character')),
+                ('character_state', models.ForeignKey(blank=True, help_text='Associated character state selection', null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='fossils', to='hominindex.character')),
             ],
             options={
                 'verbose_name': 'Fossil',

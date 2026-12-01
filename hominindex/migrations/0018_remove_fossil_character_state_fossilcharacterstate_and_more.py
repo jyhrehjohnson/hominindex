@@ -7,7 +7,7 @@ import django.db.models.deletion
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('hcdb', '0017_characterstate'),
+        ('hominindex', '0017_characterstate'),
     ]
 
     operations = [
@@ -25,8 +25,8 @@ class Migration(migrations.Migration):
                 ('assigned_date', models.DateField(blank=True, help_text='Date when this state was assigned', null=True)),
                 ('created_at', models.DateTimeField(auto_now_add=True)),
                 ('updated_at', models.DateTimeField(auto_now=True)),
-                ('character_state', models.ForeignKey(help_text='The character state observed in this fossil', on_delete=django.db.models.deletion.CASCADE, related_name='fossil_character_states', to='hcdb.characterstate')),
-                ('fossil', models.ForeignKey(help_text='The fossil specimen', on_delete=django.db.models.deletion.CASCADE, related_name='fossil_character_states', to='hcdb.fossil')),
+                ('character_state', models.ForeignKey(help_text='The character state observed in this fossil', on_delete=django.db.models.deletion.CASCADE, related_name='fossil_character_states', to='hominindex.characterstate')),
+                ('fossil', models.ForeignKey(help_text='The fossil specimen', on_delete=django.db.models.deletion.CASCADE, related_name='fossil_character_states', to='hominindex.fossil')),
             ],
             options={
                 'verbose_name': 'Fossil Character State',
@@ -38,6 +38,6 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='fossil',
             name='character_states',
-            field=models.ManyToManyField(blank=True, help_text='Character states associated with this fossil', related_name='fossils', through='hcdb.FossilCharacterState', to='hcdb.characterstate'),
+            field=models.ManyToManyField(blank=True, help_text='Character states associated with this fossil', related_name='fossils', through='hominindex.FossilCharacterState', to='hominindex.characterstate'),
         ),
     ]

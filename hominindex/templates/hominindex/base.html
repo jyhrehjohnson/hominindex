@@ -8,27 +8,27 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400..700;1,7..72,400&family=Public+Sans:wght@400..700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{% static 'hcdb/site.css' %}">
+    <link rel="stylesheet" href="{% static 'hominindex/site.css' %}">
     {% block extra_head %}{% endblock %}
 </head>
 <body>
     {% with current=request.resolver_match.url_name %}
     <header class="site-header">
         <div class="site-header__inner">
-            <a class="brand" href="{% url 'hcdb:home' %}">
+            <a class="brand" href="{% url 'hominindex:home' %}">
                 <span class="brand__mark" aria-hidden="true"><span class="cell">0</span><span class="cell cell--derived">1</span><span class="cell cell--missing">?</span></span>
                 <span class="brand__name">HominIndex</span>
             </a>
             <nav class="site-nav" aria-label="Main">
-                <a href="{% url 'hcdb:character_list' %}" {% if current == 'character_list' or current == 'character_detail' %}aria-current="page"{% endif %}>Characters</a>
-                <a href="{% url 'hcdb:state_list' %}" {% if current == 'state_list' or current == 'state_detail' %}aria-current="page"{% endif %}>States</a>
-                <a href="{% url 'hcdb:element_list' %}" {% if current == 'element_list' or current == 'element_detail' %}aria-current="page"{% endif %}>Elements</a>
-                <a href="{% url 'hcdb:publication_list' %}" {% if current == 'publication_list' or current == 'publication_detail' %}aria-current="page"{% endif %}>Publications</a>
-                <a href="{% url 'hcdb:fossil_list' %}" {% if current == 'fossil_list' or current == 'fossil_detail' %}aria-current="page"{% endif %}>Fossils</a>
-                <a href="{% url 'hcdb:browse_by_taxon' %}" {% if current == 'browse_by_taxon' %}aria-current="page"{% endif %}>Taxa</a>
-                <a href="{% url 'hcdb:skeleton_explorer' %}" {% if current == 'skeleton_explorer' %}aria-current="page"{% endif %}>Skeleton</a>
+                <a href="{% url 'hominindex:character_list' %}" {% if current == 'character_list' or current == 'character_detail' %}aria-current="page"{% endif %}>Characters</a>
+                <a href="{% url 'hominindex:state_list' %}" {% if current == 'state_list' or current == 'state_detail' %}aria-current="page"{% endif %}>States</a>
+                <a href="{% url 'hominindex:element_list' %}" {% if current == 'element_list' or current == 'element_detail' %}aria-current="page"{% endif %}>Elements</a>
+                <a href="{% url 'hominindex:publication_list' %}" {% if current == 'publication_list' or current == 'publication_detail' %}aria-current="page"{% endif %}>Publications</a>
+                <a href="{% url 'hominindex:fossil_list' %}" {% if current == 'fossil_list' or current == 'fossil_detail' %}aria-current="page"{% endif %}>Fossils</a>
+                <a href="{% url 'hominindex:browse_by_taxon' %}" {% if current == 'browse_by_taxon' %}aria-current="page"{% endif %}>Taxa</a>
+                <a href="{% url 'hominindex:skeleton_explorer' %}" {% if current == 'skeleton_explorer' %}aria-current="page"{% endif %}>Skeleton</a>
             </nav>
-            <form class="site-search" action="{% url 'hcdb:search' %}" method="get" role="search">
+            <form class="site-search" action="{% url 'hominindex:search' %}" method="get" role="search">
                 <label class="visually-hidden" for="site-q">Search the database</label>
                 <input type="search" id="site-q" name="q" placeholder="Search characters, fossils…" value="{{ query|default:'' }}">
                 <button class="btn btn--quiet" type="submit">Search</button>

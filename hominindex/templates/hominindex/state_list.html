@@ -1,0 +1,67 @@
+{% extends 'hominindex/base.html' %}
+
+{% block title %}Character states - HominIndex{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <h1>Character states</h1>
+    <p class="lede">Every state defined for every character, with how many fossil specimens and species-level codings carry it.</p>
+</div>
+
+<form class="filters panel" method="get">
+    <div class="field field--grow">
+        <label for="search">State or character</label>
+        <input type="search" name="search" id="search" value="{{ search_query }}" placeholder="e.g. absent, expanded, molar">
+    </div>
+    <div class="field">
+        <label for="region">Region</label>
+        <select name="region" id="region">
+            <option value="">All regions</option>
+            {% for code, name in regions.items %}<option value="{{ code }}" {% if code == current_region %}selected{% endif %}>{{ name }}</option>{% endfor %}
+        </select>
+    </div>
+    <div class="field">
+        <label for="derived">Polarity</label>
+        <select name="derived" id="derived">
+            <option value="">All states</option>
+            <option value="1" {% if derived_only %}selected{% endif %}>Derived states only</option>
+        </select>
+    </div>
+    <div class="field">
+        <label for="scored">Specimens</label>
+        <select name="scored" id="scored">
+            <option value="">All states</option>
+            <option value="1" {% if scored_only %}selected{% endif %}>Scored on at least one specimen</option>
+        </select>
+    </div>
+    <div class="filters__actions">
+        <button type="submit" class="btn">Filter</button>
+        {% if search_query or current_region or derived_only or scored_only %}<a href="{% url 'hominindex:state_list' %}" class="btn btn--quiet">Clear</a>{% endif %}
+    </div>
+</form>
+
+<p class="results-line"><span>{{ page_obj.paginator.count }} state{{ page_obj.paginator.count|pluralize }}</span></p>
+
+{% if states %}
+<div class="table-wrap">
+    <table class="data">
+        <thead><tr><th>Code</th><th>State</th><th>Character</th><th>Region</th><th class="num">Specimens</th><th class="num">Taxon codings</th></tr></thead>
+        <tbody>
+            {% for state in states %}
+            <tr>
+                <td>{% include 'hominindex/_cell.html' with code=state.state_code derived=state.is_derived %}</td>
+                <td class="primary"><a href="{% url 'hominindex:state_detail' state.pk %}">{{ state.state_name }}</a></td>
+                <td><a href="{% url 'hominindex:character_detail' state.character.pk %}">{{ state.character.character }}</a></td>
+                <td>{% if state.character.anatomical_region %}<span class="region" data-region="{{ state.character.anatomical_region }}">{{ state.character.get_anatomical_region_display }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+                <td class="num">{{ state.fossil_count }}</td>
+                <td class="num">{{ state.taxon_count }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% include 'hominindex/_pagination.html' %}
+{% else %}
+<p class="empty">No states match these filters. <a href="{% url 'hominindex:state_list' %}">Clear the filters</a> to see all states.</p>
+{% endif %}
+{% endblock %}

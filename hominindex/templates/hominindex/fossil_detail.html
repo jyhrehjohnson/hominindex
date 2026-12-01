@@ -1,10 +1,10 @@
-{% extends 'hcdb/base.html' %}
+{% extends 'hominindex/base.html' %}
 
 {% block title %}{{ fossil.fossil_id }} - Fossils - HominIndex{% endblock %}
 
 {% block content %}
 <div class="page-head">
-    <a class="backlink" href="{% url 'hcdb:fossil_list' %}">All fossil specimens</a>
+    <a class="backlink" href="{% url 'hominindex:fossil_list' %}">All fossil specimens</a>
     <h1>{{ fossil.fossil_id }}</h1>
     {% if fossil.short_description %}<p class="lede">{{ fossil.short_description }}</p>{% endif %}
 </div>
@@ -23,9 +23,9 @@
                     <tbody>
                         {% for a in character_state_assignments %}
                         <tr>
-                            <td class="primary"><a href="{% url 'hcdb:character_detail' a.character_state.character.pk %}">{{ a.character_state.character.character }}</a></td>
-                            <td><span class="state">{% include 'hcdb/_cell.html' with code=a.character_state.state_code derived=a.character_state.is_derived %}{{ a.character_state.state_name }}</span></td>
-                            <td>{% if a.publication %}<a href="{% url 'hcdb:publication_detail' a.publication.pk %}">{{ a.publication }}</a>{% if a.page %} <span class="small muted">{{ a.page }}</span>{% endif %}{% else %}<span class="muted">Database observation</span>{% endif %}</td>
+                            <td class="primary"><a href="{% url 'hominindex:character_detail' a.character_state.character.pk %}">{{ a.character_state.character.character }}</a></td>
+                            <td><span class="state">{% include 'hominindex/_cell.html' with code=a.character_state.state_code derived=a.character_state.is_derived %}{{ a.character_state.state_name }}</span></td>
+                            <td>{% if a.publication %}<a href="{% url 'hominindex:publication_detail' a.publication.pk %}">{{ a.publication }}</a>{% if a.page %} <span class="small muted">{{ a.page }}</span>{% endif %}{% else %}<span class="muted">Database observation</span>{% endif %}</td>
                             <td>{{ a.get_confidence_display|default:"—" }}</td>
                             <td class="small">{{ a.notes|default:"" }}</td>
                         </tr>
@@ -55,7 +55,7 @@
 
     <aside class="detail__aside panel" aria-label="Specimen facts">
         <dl class="facts">
-            <div><dt>Taxon</dt><dd>{% if fossil.taxon %}<a href="{% url 'hcdb:fossil_list' %}?taxon={{ fossil.taxon }}"><i>{{ fossil.get_taxon_display }}</i></a>{% else %}<span class="muted">Not recorded</span>{% endif %}</dd></div>
+            <div><dt>Taxon</dt><dd>{% if fossil.taxon %}<a href="{% url 'hominindex:fossil_list' %}?taxon={{ fossil.taxon }}"><i>{{ fossil.get_taxon_display }}</i></a>{% else %}<span class="muted">Not recorded</span>{% endif %}</dd></div>
             <div><dt>Element</dt><dd>{{ fossil.element_type|default:"Not recorded" }}</dd></div>
             <div><dt>Anatomical region</dt><dd>{% if fossil.anatomical_region %}<span class="region" data-region="{{ fossil.anatomical_region }}">{{ fossil.get_anatomical_region_display }}</span>{% else %}<span class="muted">Not recorded</span>{% endif %}</dd></div>
             <div><dt>Age</dt><dd class="num">{{ fossil.age|default:"Not recorded" }}</dd></div>

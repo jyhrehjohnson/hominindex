@@ -1,4 +1,4 @@
-{% extends 'hcdb/base.html' %}
+{% extends 'hominindex/base.html' %}
 
 {% block title %}Fossils - HominIndex{% endblock %}
 
@@ -29,7 +29,7 @@
     </div>
     <div class="filters__actions">
         <button type="submit" class="btn">Filter</button>
-        {% if search_query or current_taxon or current_region %}<a href="{% url 'hcdb:fossil_list' %}" class="btn btn--quiet">Clear</a>{% endif %}
+        {% if search_query or current_taxon or current_region %}<a href="{% url 'hominindex:fossil_list' %}" class="btn btn--quiet">Clear</a>{% endif %}
     </div>
 </form>
 
@@ -42,7 +42,7 @@
         <tbody>
             {% for fossil in fossils %}
             <tr>
-                <td class="primary"><a href="{% url 'hcdb:fossil_detail' fossil.pk %}">{{ fossil.fossil_id }}</a></td>
+                <td class="primary"><a href="{% url 'hominindex:fossil_detail' fossil.pk %}">{{ fossil.fossil_id }}</a></td>
                 <td>{% if fossil.taxon %}<i>{{ fossil.get_taxon_display }}</i>{% else %}<span class="muted">—</span>{% endif %}</td>
                 <td>{{ fossil.element_type|default:"—" }}</td>
                 <td>{% if fossil.anatomical_region %}<span class="region" data-region="{{ fossil.anatomical_region }}">{{ fossil.get_anatomical_region_display }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
@@ -53,8 +53,8 @@
         </tbody>
     </table>
 </div>
-{% include 'hcdb/_pagination.html' %}
+{% include 'hominindex/_pagination.html' %}
 {% else %}
-<p class="empty">No specimens match these filters. <a href="{% url 'hcdb:fossil_list' %}">Clear the filters</a> to see all specimens.</p>
+<p class="empty">No specimens match these filters. <a href="{% url 'hominindex:fossil_list' %}">Clear the filters</a> to see all specimens.</p>
 {% endif %}
 {% endblock %}

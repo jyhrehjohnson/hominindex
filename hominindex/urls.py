@@ -1,7 +1,7 @@
 from django.urls import path
 from . import views
 
-app_name = 'hcdb'
+app_name = 'hominindex'
 
 urlpatterns = [
     # Home page

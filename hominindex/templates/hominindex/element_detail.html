@@ -1,10 +1,10 @@
-{% extends 'hcdb/base.html' %}
+{% extends 'hominindex/base.html' %}
 
 {% block title %}{{ element.name }} - Skeletal elements - HominIndex{% endblock %}
 
 {% block content %}
 <div class="page-head">
-    <a class="backlink" href="{% url 'hcdb:element_list' %}">All skeletal elements</a>
+    <a class="backlink" href="{% url 'hominindex:element_list' %}">All skeletal elements</a>
     <h1>{{ element.name }}</h1>
     {% if element.description %}<p class="lede">{{ element.description }}</p>{% endif %}
 </div>
@@ -23,11 +23,11 @@
                     <tbody>
                         {% for character in characters %}
                         <tr>
-                            <td class="primary"><a href="{% url 'hcdb:character_detail' character.pk %}">{{ character.character }}</a></td>
+                            <td class="primary"><a href="{% url 'hominindex:character_detail' character.pk %}">{{ character.character }}</a></td>
                             <td>{% if character.anatomical_region %}<span class="region" data-region="{{ character.anatomical_region }}">{{ character.get_anatomical_region_display }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
                             <td>{{ character.get_character_type_display|default:"—" }}</td>
                             <td class="num">{{ character.state_count }}</td>
-                            <td class="small">{% for pub in character.publications.all %}<a href="{% url 'hcdb:publication_detail' pub.pk %}">{{ pub }}</a>{% if not forloop.last %}; {% endif %}{% empty %}<span class="muted">—</span>{% endfor %}</td>
+                            <td class="small">{% for pub in character.publications.all %}<a href="{% url 'hominindex:publication_detail' pub.pk %}">{{ pub }}</a>{% if not forloop.last %}; {% endif %}{% empty %}<span class="muted">—</span>{% endfor %}</td>
                         </tr>
                         {% endfor %}
                     </tbody>
@@ -50,8 +50,8 @@
                     <tbody>
                         {% for pub in publications %}
                         <tr>
-                            <td class="primary"><a href="{% url 'hcdb:publication_detail' pub.pk %}">{{ pub }}</a></td>
-                            <td class="num"><a href="{% url 'hcdb:character_list' %}?element={{ element.pk }}&amp;publication={{ pub.pk }}">{{ pub.character_count }}</a></td>
+                            <td class="primary"><a href="{% url 'hominindex:publication_detail' pub.pk %}">{{ pub }}</a></td>
+                            <td class="num"><a href="{% url 'hominindex:character_list' %}?element={{ element.pk }}&amp;publication={{ pub.pk }}">{{ pub.character_count }}</a></td>
                         </tr>
                         {% endfor %}
                     </tbody>

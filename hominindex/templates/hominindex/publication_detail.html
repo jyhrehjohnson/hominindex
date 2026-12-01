@@ -1,10 +1,10 @@
-{% extends 'hcdb/base.html' %}
+{% extends 'hominindex/base.html' %}
 
 {% block title %}{{ publication }} - Publications - HominIndex{% endblock %}
 
 {% block content %}
 <div class="page-head">
-    <a class="backlink" href="{% url 'hcdb:publication_list' %}">All publications</a>
+    <a class="backlink" href="{% url 'hominindex:publication_list' %}">All publications</a>
     <h1>{{ publication }}</h1>
     {% if publication.title or publication.journal %}
     <p class="lede">
@@ -23,7 +23,7 @@
                 <span class="section__count">{{ elements|length }}</span>
             </div>
             <ul class="linklist">
-                {% for element in elements %}<li><a href="{% url 'hcdb:element_detail' element.pk %}">{{ element.name }}</a> <span class="small muted num">{{ element.character_count }}</span></li>{% endfor %}
+                {% for element in elements %}<li><a href="{% url 'hominindex:element_detail' element.pk %}">{{ element.name }}</a> <span class="small muted num">{{ element.character_count }}</span></li>{% endfor %}
             </ul>
         </section>
         {% endif %}
@@ -41,8 +41,8 @@
                         {% for row in rows %}
                         <tr>
                             <td class="num">{% for link in row.links %}{% if link.character_number %}{{ link.character_number }} {% endif %}{% endfor %}</td>
-                            <td class="primary"><a href="{% url 'hcdb:character_detail' row.character.pk %}">{{ row.character.character }}</a></td>
-                            <td>{% for el in row.character.skeletal_elements.all %}<a href="{% url 'hcdb:element_detail' el.pk %}">{{ el.name }}</a>{% if not forloop.last %}, {% endif %}{% empty %}<span class="muted">—</span>{% endfor %}</td>
+                            <td class="primary"><a href="{% url 'hominindex:character_detail' row.character.pk %}">{{ row.character.character }}</a></td>
+                            <td>{% for el in row.character.skeletal_elements.all %}<a href="{% url 'hominindex:element_detail' el.pk %}">{{ el.name }}</a>{% if not forloop.last %}, {% endif %}{% empty %}<span class="muted">—</span>{% endfor %}</td>
                             <td>{% for link in row.links %}<span class="tag">{{ link.get_role_display }}</span>{% endfor %}</td>
                             <td>{% for link in row.links %}{% if link.page %}{{ link.page }} {% endif %}{% endfor %}</td>
                         </tr>
