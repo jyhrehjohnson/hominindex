@@ -1,0 +1,78 @@
+{% extends 'hcdb/base.html' %}
+
+{% block title %}Characters - HominIndex{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <h1>Characters</h1>
+    <p class="lede">Every morphological character in the database. Filter by region, type, skeletal element or the publication that uses it.</p>
+</div>
+
+<form class="filters panel" method="get">
+    <div class="field field--grow">
+        <label for="search">Name or description</label>
+        <input type="search" name="search" id="search" value="{{ search_query }}" placeholder="e.g. incisor, nasal, femur">
+    </div>
+    <div class="field">
+        <label for="region">Region</label>
+        <select name="region" id="region">
+            <option value="">All regions</option>
+            {% for code, name in regions.items %}<option value="{{ code }}" {% if code == current_region %}selected{% endif %}>{{ name }}</option>{% endfor %}
+        </select>
+    </div>
+    <div class="field">
+        <label for="type">Type</label>
+        <select name="type" id="type">
+            <option value="">All types</option>
+            {% for code, name in char_types.items %}<option value="{{ code }}" {% if code == current_type %}selected{% endif %}>{{ name }}</option>{% endfor %}
+        </select>
+    </div>
+    <div class="field">
+        <label for="element">Skeletal element</label>
+        <select name="element" id="element">
+            <option value="">All elements</option>
+            {% for el in elements %}<option value="{{ el.pk }}" {% if el.pk|stringformat:"s" == current_element %}selected{% endif %}>{{ el.name }}</option>{% endfor %}
+        </select>
+    </div>
+    <div class="field">
+        <label for="publication">Publication</label>
+        <select name="publication" id="publication">
+            <option value="">All publications</option>
+            {% for pub in publications %}<option value="{{ pub.pk }}" {% if pub.pk|stringformat:"s" == current_publication %}selected{% endif %}>{{ pub }}</option>{% endfor %}
+        </select>
+    </div>
+    <div class="filters__actions">
+        <button type="submit" class="btn">Filter</button>
+        {% if current_region or current_type or search_query or current_element or current_publication %}
+            <a href="{% url 'hcdb:character_list' %}" class="btn btn--quiet">Clear</a>
+        {% endif %}
+    </div>
+</form>
+
+<p class="results-line"><span>{{ page_obj.paginator.count }} character{{ page_obj.paginator.count|pluralize }}</span></p>
+
+{% if characters %}
+<div class="table-wrap">
+    <table class="data">
+        <thead>
+            <tr><th>Character</th><th>Skeletal element</th><th>Region</th><th>Type</th><th class="num">States</th><th class="num">Sources</th></tr>
+        </thead>
+        <tbody>
+            {% for character in characters %}
+            <tr>
+                <td class="primary"><a href="{% url 'hcdb:character_detail' character.pk %}">{{ character.character }}</a></td>
+                <td>{% for el in character.skeletal_elements.all %}<a href="{% url 'hcdb:element_detail' el.pk %}">{{ el.name }}</a>{% if not forloop.last %}, {% endif %}{% empty %}<span class="muted">{{ character.skeletal_element|default:"—" }}</span>{% endfor %}</td>
+                <td>{% if character.anatomical_region %}<span class="region" data-region="{{ character.anatomical_region }}">{{ character.get_anatomical_region_display }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+                <td>{{ character.get_character_type_display|default:"—" }}</td>
+                <td class="num">{{ character.state_count }}</td>
+                <td class="num">{{ character.source_count }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% include 'hcdb/_pagination.html' %}
+{% else %}
+<p class="empty">No characters match these filters. <a href="{% url 'hcdb:character_list' %}">Clear the filters</a> to see all characters.</p>
+{% endif %}
+{% endblock %}

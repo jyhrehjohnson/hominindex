@@ -1,0 +1,110 @@
+{# Skeletal elements and sources for one character. Included in character_detail.html #}
+<div class="section">
+    <div class="section-header">
+        <h2 class="section-title">Skeletal Elements</h2>
+        <span class="section-count">{{ elements|length }}</span>
+    </div>
+    {% if elements %}
+        <div class="link-chips">
+            {% for element in elements %}
+                <a class="link-chip" href="{% url 'hcdb:element_detail' element.pk %}">
+                    {{ element.name }}{% if element.uberon_ID %} <span class="chip-meta">{{ element.uberon_ID }}</span>{% endif %}
+                </a>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="no-data">No skeletal element has been linked to this character yet.</div>
+    {% endif %}
+</div>
+
+<div class="section">
+    <div class="section-header">
+        <h2 class="section-title">Sources &amp; Uses</h2>
+        <span class="section-count">{{ source_rows|length }}</span>
+    </div>
+    {% if source_rows %}
+        <table class="fossils-table">
+            <thead>
+                <tr>
+                    <th>Publication</th>
+                    <th>Role</th>
+                    <th>Character no.</th>
+                    <th>Page / table</th>
+                    <th>Original wording or states</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in source_rows %}
+                    <tr>
+                        <td>
+                            <a href="{% url 'hcdb:publication_detail' row.publication.pk %}" class="fossil-link">{{ row.publication }}</a>
+                        </td>
+                        <td>{% for link in row.links %}<span class="role-tag role-{{ link.role|lower }}">{{ link.get_role_display }}</span>{% endfor %}</td>
+                        <td>{% for link in row.links %}{% if link.character_number %}{{ link.character_number }}{% if not forloop.last %}, {% endif %}{% endif %}{% empty %}—{% endfor %}</td>
+                        <td>{% for link in row.links %}{% if link.page %}{{ link.page }}{% if not forloop.last %}, {% endif %}{% endif %}{% endfor %}</td>
+                        <td>
+                            {% for link in row.links %}
+                                {% if link.original_wording %}<div>{{ link.original_wording }}</div>{% endif %}
+                                {% if link.original_states %}<div class="chip-meta">States: {{ link.original_states }}</div>{% endif %}
+                            {% endfor %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <div class="no-data">No publications have been linked to this character yet.</div>
+    {% endif %}
+</div>
+
+<div class="section">
+    <div class="section-header">
+        <h2 class="section-title">Species-level Codings</h2>
+        <span class="section-count">{{ taxon_score_count }}</span>
+    </div>
+    {% if taxon_rows %}
+        <p class="muted" style="margin-bottom: 12px;">How each source coded this character for each taxon. Codes are shown exactly as written in the source; state names appear where the code matches this database's states.</p>
+        {% for row in taxon_rows %}
+            <h3 style="margin: 16px 0 8px;"><a href="{% url 'hcdb:publication_detail' row.publication.pk %}" class="fossil-link">{{ row.publication }}</a></h3>
+            <table class="fossils-table">
+                <thead><tr><th>Taxon</th><th>Code</th><th>State</th><th>Status</th></tr></thead>
+                <tbody>
+                    {% for t in row.scores %}
+                        <tr>
+                            <td>{{ t.taxon }}</td>
+                            <td>{{ t.raw_code|default:"—" }}</td>
+                            <td>{% for st in t.states.all %}{{ st.state_name }}{% if not forloop.last %} / {% endif %}{% empty %}<span class="muted">—</span>{% endfor %}</td>
+                            <td><span class="chip-meta">{{ t.get_status_display }}</span>{% if t.notes %}<div class="chip-meta">{{ t.notes }}</div>{% endif %}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% endfor %}
+    {% else %}
+        <div class="no-data">No species-level codings have been imported for this character yet.</div>
+    {% endif %}
+</div>
+
+<div class="section">
+    <div class="section-header">
+        <h2 class="section-title">Specimen Scores</h2>
+        <span class="section-count">{{ fossil_scores|length }}</span>
+    </div>
+    {% if fossil_scores %}
+        <table class="fossils-table">
+            <thead><tr><th>Fossil</th><th>State</th><th>Source</th><th>Confidence</th></tr></thead>
+            <tbody>
+                {% for fs in fossil_scores %}
+                    <tr>
+                        <td><a href="{% url 'hcdb:fossil_detail' fs.fossil.pk %}" class="fossil-link">{{ fs.fossil.fossil_id }}</a></td>
+                        <td>{{ fs.character_state.state_code }}: {{ fs.character_state.state_name }}</td>
+                        <td>{% if fs.publication %}<a href="{% url 'hcdb:publication_detail' fs.publication.pk %}">{{ fs.publication }}</a>{% if fs.page %} <span class="chip-meta">{{ fs.page }}</span>{% endif %}{% else %}<span class="muted">Database observation</span>{% endif %}</td>
+                        <td>{{ fs.get_confidence_display|default:"—" }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <div class="no-data">No specimens have been scored for this character yet.</div>
+    {% endif %}
+</div>

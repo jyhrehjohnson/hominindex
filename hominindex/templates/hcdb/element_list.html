@@ -1,0 +1,44 @@
+{% extends 'hcdb/base.html' %}
+
+{% block title %}Skeletal elements - HominIndex{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <h1>Skeletal elements</h1>
+    <p class="lede">The bones, teeth and skeletal regions that characters are scored on.</p>
+</div>
+
+<form class="filters panel" method="get">
+    <div class="field">
+        <label for="region">Region</label>
+        <select name="region" id="region">
+            <option value="">All regions</option>
+            {% for code, name in regions.items %}<option value="{{ code }}" {% if code == current_region %}selected{% endif %}>{{ name }}</option>{% endfor %}
+        </select>
+    </div>
+    <div class="filters__actions">
+        <button type="submit" class="btn">Filter</button>
+        {% if current_region %}<a href="{% url 'hcdb:element_list' %}" class="btn btn--quiet">Clear</a>{% endif %}
+    </div>
+</form>
+
+{% if elements %}
+<div class="table-wrap">
+    <table class="data">
+        <thead><tr><th>Element</th><th>Region</th><th>UBERON</th><th class="num">Characters</th></tr></thead>
+        <tbody>
+            {% for element in elements %}
+            <tr>
+                <td class="primary"><a href="{% url 'hcdb:element_detail' element.pk %}">{{ element.name }}</a></td>
+                <td>{% if element.anatomical_region %}<span class="region" data-region="{{ element.anatomical_region }}">{{ element.get_anatomical_region_display }}</span>{% else %}<span class="muted">Several regions</span>{% endif %}</td>
+                <td>{{ element.uberon_ID|default:"—" }}</td>
+                <td class="num"><a href="{% url 'hcdb:character_list' %}?element={{ element.pk }}">{{ element.character_count }}</a></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<p class="empty">No skeletal elements in this region. <a href="{% url 'hcdb:element_list' %}">Show all elements</a>.</p>
+{% endif %}
+{% endblock %}

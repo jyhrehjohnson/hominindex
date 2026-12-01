@@ -1,0 +1,152 @@
+{% extends 'hcdb/base.html' %}
+
+{% block title %}{{ character.character }} - Characters - HominIndex{% endblock %}
+{% block description %}{{ character.description|default:character.character|truncatewords:30 }}{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <a class="backlink" href="{% url 'hcdb:character_list' %}">All characters</a>
+    <h1>{{ character.character }}</h1>
+    {% if character.description %}<p class="lede">{{ character.description }}</p>{% endif %}
+</div>
+
+<div class="detail">
+    <div class="detail__main">
+
+        <section class="section" aria-labelledby="states-h">
+            <div class="section__head">
+                <h2 id="states-h">States</h2>
+                <span class="section__count">{{ states|length }}</span>
+            </div>
+            {% if states %}
+            <div class="table-wrap">
+                <table class="data">
+                    <thead><tr><th>Code</th><th>State</th><th>Description</th><th class="num">Specimens</th><th class="num">Taxon codings</th></tr></thead>
+                    <tbody>
+                        {% for state in states %}
+                        <tr>
+                            <td>{% include 'hcdb/_cell.html' with code=state.state_code derived=state.is_derived %}</td>
+                            <td class="primary"><a href="{% url 'hcdb:state_detail' state.pk %}">{{ state.state_name }}</a>{% if state.is_derived %} <span class="tag">Derived</span>{% endif %}</td>
+                            <td>{{ state.state_description|default:"" }}{% if state.notes %}<div class="small muted">{{ state.notes }}</div>{% endif %}</td>
+                            <td class="num">{{ state.fossil_count }}</td>
+                            <td class="num">{{ state.taxon_count }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% elif character.state_code %}
+            <p class="empty">No state records yet. As recorded in the original list: {{ character.state_code }}</p>
+            {% else %}
+            <p class="empty">No states have been defined for this character yet.</p>
+            {% endif %}
+        </section>
+
+        <section class="section" aria-labelledby="sources-h">
+            <div class="section__head">
+                <h2 id="sources-h">Sources and uses</h2>
+                <span class="section__count">{{ source_rows|length }}</span>
+            </div>
+            {% if source_rows %}
+            <div class="table-wrap">
+                <table class="data">
+                    <thead><tr><th>Publication</th><th>Role</th><th>Character no.</th><th>Page</th><th>Original wording or states</th></tr></thead>
+                    <tbody>
+                        {% for row in source_rows %}
+                        <tr>
+                            <td class="primary"><a href="{% url 'hcdb:publication_detail' row.publication.pk %}">{{ row.publication }}</a></td>
+                            <td>{% for link in row.links %}<span class="tag">{{ link.get_role_display }}</span>{% endfor %}</td>
+                            <td class="num">{% for link in row.links %}{% if link.character_number %}{{ link.character_number }} {% endif %}{% endfor %}</td>
+                            <td>{% for link in row.links %}{% if link.page %}{{ link.page }} {% endif %}{% endfor %}</td>
+                            <td>{% for link in row.links %}{% if link.original_wording %}<div>{{ link.original_wording }}</div>{% endif %}{% if link.original_states %}<div class="small muted">States: {{ link.original_states }}</div>{% endif %}{% endfor %}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p class="empty">No publication has been linked to this character yet. Curators can add one from the character's page in the admin.</p>
+            {% endif %}
+        </section>
+
+        <section class="section" aria-labelledby="taxa-h">
+            <div class="section__head">
+                <h2 id="taxa-h">Species-level codings</h2>
+                <span class="section__count">{{ taxon_score_count }}</span>
+                <p class="section__note">How each source coded this character for each taxon, exactly as written in its matrix. Codes that match this database's states show the state name.</p>
+            </div>
+            {% if taxon_rows %}
+                {% for row in taxon_rows %}
+                <h3 class="subhead"><a href="{% url 'hcdb:publication_detail' row.publication.pk %}">{{ row.publication }}</a></h3>
+                <div class="table-wrap">
+                    <table class="data data--codings">
+                        <colgroup><col class="c-taxon"><col class="c-code"><col class="c-state"><col></colgroup>
+                        <thead><tr><th>Taxon</th><th>Code</th><th>State</th><th>Note</th></tr></thead>
+                        <tbody>
+                            {% for t in row.scores %}
+                            <tr>
+                                <td>{{ t.taxon }}</td>
+                                <td>{% if t.states.all %}<span class="cells">{% for st in t.states.all %}{% include 'hcdb/_cell.html' with code=st.state_code %}{% endfor %}</span>{% elif t.status == 'MISSING' %}{% include 'hcdb/_cell.html' with code='?' %}{% elif t.status == 'NA' %}{% include 'hcdb/_cell.html' with code='-' %}{% elif t.raw_code|length <= 3 %}<span class="cell">{{ t.raw_code }}</span>{% else %}{{ t.raw_code }}{% endif %}</td>
+                                <td>{% for st in t.states.all %}{{ st.state_name }}{% if not forloop.last %} or {% endif %}{% empty %}<span class="muted">—</span>{% endfor %}</td>
+                                <td class="small muted">{% if t.status == 'POLY' %}Polymorphic or uncertain. {% endif %}{{ t.notes|default:"" }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% endfor %}
+            {% else %}
+            <p class="empty">No species-level codings have been imported for this character yet.</p>
+            {% endif %}
+        </section>
+
+        <section class="section" aria-labelledby="specimens-h">
+            <div class="section__head">
+                <h2 id="specimens-h">Specimen scores</h2>
+                <span class="section__count">{{ fossil_scores|length }}</span>
+            </div>
+            {% if fossil_scores %}
+            <div class="table-wrap">
+                <table class="data">
+                    <thead><tr><th>Specimen</th><th>State</th><th>Source</th><th>Confidence</th></tr></thead>
+                    <tbody>
+                        {% for fs in fossil_scores %}
+                        <tr>
+                            <td class="primary"><a href="{% url 'hcdb:fossil_detail' fs.fossil.pk %}">{{ fs.fossil.fossil_id }}</a></td>
+                            <td><span class="state">{% include 'hcdb/_cell.html' with code=fs.character_state.state_code derived=fs.character_state.is_derived %}{{ fs.character_state.state_name }}</span></td>
+                            <td>{% if fs.publication %}<a href="{% url 'hcdb:publication_detail' fs.publication.pk %}">{{ fs.publication }}</a>{% if fs.page %} <span class="small muted">{{ fs.page }}</span>{% endif %}{% else %}<span class="muted">Database observation</span>{% endif %}</td>
+                            <td>{{ fs.get_confidence_display|default:"—" }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p class="empty">No specimens have been scored for this character yet.</p>
+            {% endif %}
+        </section>
+
+        {% if character.notes %}
+        <section class="section" aria-labelledby="notes-h">
+            <div class="section__head"><h2 id="notes-h">Notes</h2></div>
+            <div class="prose">{{ character.notes|linebreaks }}</div>
+        </section>
+        {% endif %}
+    </div>
+
+    <aside class="detail__aside panel" aria-label="Character facts">
+        <dl class="facts">
+            <div><dt>Anatomical region</dt><dd>{% if character.anatomical_region %}<span class="region" data-region="{{ character.anatomical_region }}">{{ character.get_anatomical_region_display }}</span>{% else %}<span class="muted">Not recorded</span>{% endif %}</dd></div>
+            <div><dt>Skeletal element</dt><dd>{% for el in elements %}<a href="{% url 'hcdb:element_detail' el.pk %}">{{ el.name }}</a>{% if not forloop.last %}, {% endif %}{% empty %}{{ character.skeletal_element|default:"Not recorded" }}{% endfor %}</dd></div>
+            <div><dt>Character type</dt><dd>{{ character.get_character_type_display|default:"Not recorded" }}</dd></div>
+            <div><dt>Ordering</dt><dd>{{ character.get_multistate_type_display|default:"Not recorded" }}</dd></div>
+            <div><dt>Designation</dt><dd>{{ character.get_character_designation_display|default:"Not recorded" }}</dd></div>
+            <div><dt>Significance</dt><dd>{{ character.get_character_significance_display|default:"Not recorded" }}</dd></div>
+            {% if character.number_of_states %}<div><dt>Number of states</dt><dd class="num">{{ character.number_of_states }}</dd></div>{% endif %}
+            {% if character.uberon_ID %}<div><dt>UBERON</dt><dd><a href="https://www.ebi.ac.uk/ols4/search?q={{ character.uberon_ID|urlencode }}&amp;ontology=uberon">{{ character.uberon_ID }}</a></dd></div>{% endif %}
+            {% if character.taxa_found %}<div><dt>Taxa found</dt><dd>{{ character.get_taxa_found_display }}</dd></div>{% endif %}
+            <div><dt>Database ID</dt><dd class="num">{{ character.pk }}</dd></div>
+        </dl>
+    </aside>
+</div>
+{% endblock %}

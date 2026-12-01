@@ -1,0 +1,30 @@
+{% extends 'hcdb/base.html' %}
+
+{% block title %}Taxa - HominIndex{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <h1>Taxa</h1>
+    <p class="lede">Fossil specimens grouped by the taxon they are assigned to in the database.</p>
+</div>
+
+{% if taxa_data %}
+<div class="table-wrap">
+    <table class="data">
+        <thead><tr><th>Taxon</th><th class="num">Specimens</th><th>Examples</th><th></th></tr></thead>
+        <tbody>
+            {% for taxon in taxa_data %}
+            <tr>
+                <td class="primary"><a href="{% url 'hcdb:fossil_list' %}?taxon={{ taxon.code }}"><i>{{ taxon.name }}</i></a></td>
+                <td class="num">{{ taxon.fossil_count }}</td>
+                <td><ul class="linklist">{% for fossil in taxon.fossils %}<li><a href="{% url 'hcdb:fossil_detail' fossil.pk %}">{{ fossil.fossil_id }}</a></li>{% endfor %}</ul></td>
+                <td><a href="{% url 'hcdb:fossil_list' %}?taxon={{ taxon.code }}">All {{ taxon.fossil_count }} specimens</a></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<p class="empty">No specimens have been assigned to a taxon yet. Taxa appear here once fossils are added with a taxon in the admin.</p>
+{% endif %}
+{% endblock %}

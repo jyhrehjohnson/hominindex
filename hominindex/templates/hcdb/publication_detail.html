@@ -1,0 +1,69 @@
+{% extends 'hcdb/base.html' %}
+
+{% block title %}{{ publication }} - Publications - HominIndex{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <a class="backlink" href="{% url 'hcdb:publication_list' %}">All publications</a>
+    <h1>{{ publication }}</h1>
+    {% if publication.title or publication.journal %}
+    <p class="lede">
+        {% if publication.title %}{{ publication.title }}.{% endif %}
+        {% if publication.journal %}<i>{{ publication.journal }}</i>{% if publication.volume %} {{ publication.volume }}{% if publication.issue %}({{ publication.issue }}){% endif %}{% endif %}{% if publication.pages %}: {{ publication.pages }}{% endif %}.{% endif %}
+    </p>
+    {% endif %}
+</div>
+
+<div class="detail">
+    <div class="detail__main">
+        {% if elements %}
+        <section class="section" aria-labelledby="el-h">
+            <div class="section__head">
+                <h2 id="el-h">Skeletal elements covered</h2>
+                <span class="section__count">{{ elements|length }}</span>
+            </div>
+            <ul class="linklist">
+                {% for element in elements %}<li><a href="{% url 'hcdb:element_detail' element.pk %}">{{ element.name }}</a> <span class="small muted num">{{ element.character_count }}</span></li>{% endfor %}
+            </ul>
+        </section>
+        {% endif %}
+
+        <section class="section" aria-labelledby="chars-h">
+            <div class="section__head">
+                <h2 id="chars-h">Characters</h2>
+                <span class="section__count">{{ rows|length }}</span>
+            </div>
+            {% if rows %}
+            <div class="table-wrap">
+                <table class="data">
+                    <thead><tr><th class="num">No.</th><th>Character</th><th>Element</th><th>Role in this publication</th><th>Page</th></tr></thead>
+                    <tbody>
+                        {% for row in rows %}
+                        <tr>
+                            <td class="num">{% for link in row.links %}{% if link.character_number %}{{ link.character_number }} {% endif %}{% endfor %}</td>
+                            <td class="primary"><a href="{% url 'hcdb:character_detail' row.character.pk %}">{{ row.character.character }}</a></td>
+                            <td>{% for el in row.character.skeletal_elements.all %}<a href="{% url 'hcdb:element_detail' el.pk %}">{{ el.name }}</a>{% if not forloop.last %}, {% endif %}{% empty %}<span class="muted">—</span>{% endfor %}</td>
+                            <td>{% for link in row.links %}<span class="tag">{{ link.get_role_display }}</span>{% endfor %}</td>
+                            <td>{% for link in row.links %}{% if link.page %}{{ link.page }} {% endif %}{% endfor %}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p class="empty">No characters are linked to this publication yet.</p>
+            {% endif %}
+        </section>
+    </div>
+
+    <aside class="detail__aside panel" aria-label="Publication facts">
+        <dl class="facts">
+            <div><dt>Characters</dt><dd class="num">{{ rows|length }}</dd></div>
+            {% for rc in role_counts %}{% for code, label in role_labels.items %}{% if code == rc.role %}<div><dt>{{ label }}</dt><dd class="num">{{ rc.n }}</dd></div>{% endif %}{% endfor %}{% endfor %}
+            {% if publication.doi %}<div><dt>DOI</dt><dd><a href="{% if 'doi.org' in publication.doi %}{{ publication.doi }}{% else %}https://doi.org/{{ publication.doi }}{% endif %}" rel="noopener">{{ publication.doi }}</a></dd></div>{% endif %}
+            {% if publication.url %}<div><dt>Link</dt><dd><a href="{{ publication.url }}" rel="noopener">{{ publication.url|truncatechars:40 }}</a></dd></div>{% endif %}
+            <div><dt>Citation key</dt><dd>{{ publication.citation_key }}</dd></div>
+        </dl>
+    </aside>
+</div>
+{% endblock %}

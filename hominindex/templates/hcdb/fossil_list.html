@@ -1,0 +1,60 @@
+{% extends 'hcdb/base.html' %}
+
+{% block title %}Fossils - HominIndex{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <h1>Fossil specimens</h1>
+    <p class="lede">Catalogued hominin specimens and the character states recorded for them.</p>
+</div>
+
+<form class="filters panel" method="get">
+    <div class="field field--grow">
+        <label for="search">Catalog number, element or description</label>
+        <input type="search" id="search" name="search" value="{{ search_query }}" placeholder="e.g. KNM-ER 3954, molar">
+    </div>
+    <div class="field">
+        <label for="taxon">Taxon</label>
+        <select id="taxon" name="taxon">
+            <option value="">All taxa</option>
+            {% for value, label in taxa.items %}<option value="{{ value }}" {% if current_taxon == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+    </div>
+    <div class="field">
+        <label for="region">Region</label>
+        <select id="region" name="region">
+            <option value="">All regions</option>
+            {% for value, label in regions.items %}<option value="{{ value }}" {% if current_region == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+    </div>
+    <div class="filters__actions">
+        <button type="submit" class="btn">Filter</button>
+        {% if search_query or current_taxon or current_region %}<a href="{% url 'hcdb:fossil_list' %}" class="btn btn--quiet">Clear</a>{% endif %}
+    </div>
+</form>
+
+<p class="results-line"><span>{{ page_obj.paginator.count }} specimen{{ page_obj.paginator.count|pluralize }}</span></p>
+
+{% if fossils %}
+<div class="table-wrap">
+    <table class="data">
+        <thead><tr><th>Specimen</th><th>Taxon</th><th>Element</th><th>Region</th><th class="num">Age</th><th class="num">Scores</th></tr></thead>
+        <tbody>
+            {% for fossil in fossils %}
+            <tr>
+                <td class="primary"><a href="{% url 'hcdb:fossil_detail' fossil.pk %}">{{ fossil.fossil_id }}</a></td>
+                <td>{% if fossil.taxon %}<i>{{ fossil.get_taxon_display }}</i>{% else %}<span class="muted">—</span>{% endif %}</td>
+                <td>{{ fossil.element_type|default:"—" }}</td>
+                <td>{% if fossil.anatomical_region %}<span class="region" data-region="{{ fossil.anatomical_region }}">{{ fossil.get_anatomical_region_display }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+                <td class="num">{{ fossil.age|default:"—" }}</td>
+                <td class="num">{{ fossil.score_count }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% include 'hcdb/_pagination.html' %}
+{% else %}
+<p class="empty">No specimens match these filters. <a href="{% url 'hcdb:fossil_list' %}">Clear the filters</a> to see all specimens.</p>
+{% endif %}
+{% endblock %}

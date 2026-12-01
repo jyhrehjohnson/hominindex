@@ -1,0 +1,113 @@
+{% extends 'hcdb/base.html' %}
+
+{% block title %}Skeleton explorer - HominIndex{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <h1>Skeleton explorer</h1>
+    <p class="lede">Select a bone to list the characters and fossil specimens recorded for it, matched by UBERON anatomy term.</p>
+</div>
+
+<div class="explorer">
+    <div class="panel panel--pad">
+        <svg viewBox="40 -10 220 565" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="Human skeleton. Each bone is a button.">
+            <ellipse class="bone" data-uberon="UBERON:0000929" data-name="Cranium" cx="150" cy="40" rx="35" ry="45" fill="#e8e8e8" stroke="#333" stroke-width="2"/>
+            <path class="bone" data-uberon="UBERON:0001684" data-name="Mandible" d="M 130 75 Q 150 90 170 75" stroke="#333" stroke-width="3" fill="none"/>
+            <rect class="bone" data-uberon="UBERON:0002413" data-name="Cervical Vertebrae" x="140" y="90" width="20" height="30" fill="#d8d8d8" stroke="#333" stroke-width="2" rx="5"/>
+            <line class="bone" data-uberon="UBERON:0001105" data-name="Clavicle" x1="150" y1="125" x2="110" y2="135" stroke="#c8c8c8" stroke-width="6" stroke-linecap="round"/>
+            <line class="bone" data-uberon="UBERON:0001105" data-name="Clavicle" x1="150" y1="125" x2="190" y2="135" stroke="#c8c8c8" stroke-width="6" stroke-linecap="round"/>
+            <path class="bone" data-uberon="UBERON:0006849" data-name="Scapula" d="M 110 135 L 100 140 L 105 165 L 115 160 Z" fill="#d8d8d8" stroke="#333" stroke-width="2"/>
+            <path class="bone" data-uberon="UBERON:0006849" data-name="Scapula" d="M 190 135 L 200 140 L 195 165 L 185 160 Z" fill="#d8d8d8" stroke="#333" stroke-width="2"/>
+            <line class="bone" data-uberon="UBERON:0000976" data-name="Humerus" x1="105" y1="165" x2="95" y2="240" stroke="#b8b8b8" stroke-width="8" stroke-linecap="round"/>
+            <line class="bone" data-uberon="UBERON:0000976" data-name="Humerus" x1="195" y1="165" x2="205" y2="240" stroke="#b8b8b8" stroke-width="8" stroke-linecap="round"/>
+            <ellipse class="bone" data-uberon="UBERON:0002228" data-name="Thorax" cx="150" cy="170" rx="40" ry="55" fill="none" stroke="#333" stroke-width="2"/>
+            <rect class="bone" data-uberon="UBERON:0001130" data-name="Vertebral Column" x="142" y="125" width="16" height="110" fill="#c8c8c8" stroke="#333" stroke-width="2" rx="5"/>
+            <ellipse class="bone" data-uberon="UBERON:0002355" data-name="Pelvis" cx="150" cy="250" rx="45" ry="25" fill="#d8d8d8" stroke="#333" stroke-width="2"/>
+            <line class="bone" data-uberon="UBERON:0001423" data-name="Radius" x1="92" y1="245" x2="85" y2="320" stroke="#b8b8b8" stroke-width="6" stroke-linecap="round"/>
+            <line class="bone" data-uberon="UBERON:0001424" data-name="Ulna" x1="98" y1="245" x2="92" y2="320" stroke="#b8b8b8" stroke-width="6" stroke-linecap="round"/>
+            <line class="bone" data-uberon="UBERON:0001423" data-name="Radius" x1="208" y1="245" x2="215" y2="320" stroke="#b8b8b8" stroke-width="6" stroke-linecap="round"/>
+            <line class="bone" data-uberon="UBERON:0001424" data-name="Ulna" x1="202" y1="245" x2="208" y2="320" stroke="#b8b8b8" stroke-width="6" stroke-linecap="round"/>
+            <line class="bone" data-uberon="UBERON:0000981" data-name="Femur" x1="130" y1="270" x2="125" y2="380" stroke="#a8a8a8" stroke-width="10" stroke-linecap="round"/>
+            <line class="bone" data-uberon="UBERON:0000981" data-name="Femur" x1="170" y1="270" x2="175" y2="380" stroke="#a8a8a8" stroke-width="10" stroke-linecap="round"/>
+            <line class="bone" data-uberon="UBERON:0000979" data-name="Tibia" x1="125" y1="385" x2="120" y2="500" stroke="#b8b8b8" stroke-width="8" stroke-linecap="round"/>
+            <line class="bone" data-uberon="UBERON:0001446" data-name="Fibula" x1="130" y1="385" x2="127" y2="500" stroke="#b8b8b8" stroke-width="5" stroke-linecap="round"/>
+            <line class="bone" data-uberon="UBERON:0000979" data-name="Tibia" x1="175" y1="385" x2="180" y2="500" stroke="#b8b8b8" stroke-width="8" stroke-linecap="round"/>
+            <line class="bone" data-uberon="UBERON:0001446" data-name="Fibula" x1="170" y1="385" x2="173" y2="500" stroke="#b8b8b8" stroke-width="5" stroke-linecap="round"/>
+            <ellipse class="bone" data-uberon="UBERON:0002398" data-name="Hand" cx="88" cy="335" rx="12" ry="18" fill="#d8d8d8" stroke="#333" stroke-width="2"/>
+            <ellipse class="bone" data-uberon="UBERON:0002398" data-name="Hand" cx="212" cy="335" rx="12" ry="18" fill="#d8d8d8" stroke="#333" stroke-width="2"/>
+            <ellipse class="bone" data-uberon="UBERON:0002387" data-name="Foot" cx="118" cy="525" rx="15" ry="20" fill="#d8d8d8" stroke="#333" stroke-width="2"/>
+            <ellipse class="bone" data-uberon="UBERON:0002387" data-name="Foot" cx="182" cy="525" rx="15" ry="20" fill="#d8d8d8" stroke="#333" stroke-width="2"/>
+        </svg>
+    </div>
+
+    <div id="explorer-result" class="explorer-result" aria-live="polite">
+        <p class="empty">Select a bone in the drawing to see its characters and specimens.</p>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    var result = document.getElementById('explorer-result');
+    var selected = null;
+    var characterUrl = "{% url 'hcdb:character_detail' 0 %}";
+    var fossilUrl = "{% url 'hcdb:fossil_detail' 0 %}";
+    var regions = {CR: 'Cranial', CF: 'Craniofacial', DEN: 'Dental', POST: 'Postcranial'};
+
+    function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+            return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];
+        });
+    }
+    function link(base, id, text) { return '<a href="' + base.replace(/0\/$/, id + '/') + '">' + esc(text) + '</a>'; }
+    function region(code) {
+        return code ? '<span class="region" data-region="' + esc(code) + '">' + esc(regions[code] || code) + '</span>' : '<span class="muted">—</span>';
+    }
+
+    function show(data, name) {
+        var h = '<h2>' + esc(name) + '</h2><p class="small muted">' + esc(data.uberon_id) + '</p>';
+        h += '<section class="section"><div class="section__head"><h3>Characters</h3><span class="section__count">' + data.character_count + '</span></div>';
+        if (data.characters.length) {
+            h += '<div class="table-wrap"><table class="data"><thead><tr><th>Character</th><th>Region</th><th>Element</th></tr></thead><tbody>';
+            data.characters.forEach(function (c) {
+                h += '<tr><td class="primary">' + link(characterUrl, c.id, c.character) + '</td><td>' + region(c.anatomical_region) + '</td><td>' + esc(c.skeletal_element || '—') + '</td></tr>';
+            });
+            h += '</tbody></table></div>';
+        } else {
+            h += '<p class="empty">No characters are recorded with this anatomy term.</p>';
+        }
+        h += '</section><section class="section"><div class="section__head"><h3>Fossil specimens</h3><span class="section__count">' + data.fossil_count + '</span></div>';
+        if (data.fossils.length) {
+            h += '<div class="table-wrap"><table class="data"><thead><tr><th>Specimen</th><th>Taxon</th><th>Element</th></tr></thead><tbody>';
+            data.fossils.forEach(function (f) {
+                h += '<tr><td class="primary">' + link(fossilUrl, f.id, f.fossil_id) + '</td><td>' + esc(f.taxon || '—') + '</td><td>' + esc(f.element_type || '—') + '</td></tr>';
+            });
+            h += '</tbody></table></div>';
+        } else {
+            h += '<p class="empty">No specimens are recorded with this anatomy term.</p>';
+        }
+        result.innerHTML = h + '</section>';
+    }
+
+    document.querySelectorAll('.explorer .bone').forEach(function (bone) {
+        bone.setAttribute('tabindex', '0');
+        bone.setAttribute('role', 'button');
+        bone.setAttribute('aria-label', bone.getAttribute('data-name'));
+        function pick() {
+            var name = bone.getAttribute('data-name');
+            if (selected) selected.classList.remove('selected');
+            bone.classList.add('selected');
+            selected = bone;
+            result.innerHTML = '<p class="empty">Loading ' + esc(name) + '…</p>';
+            fetch('/api/bone/' + encodeURIComponent(bone.getAttribute('data-uberon')) + '/')
+                .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+                .then(function (d) { show(d, name); })
+                .catch(function () { result.innerHTML = '<p class="empty">Could not load ' + esc(name) + '. Check that the site is running, then select the bone again.</p>'; });
+        }
+        bone.addEventListener('click', pick);
+        bone.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
+    });
+})();
+</script>
+{% endblock %}

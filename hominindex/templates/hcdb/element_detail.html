@@ -1,0 +1,73 @@
+{% extends 'hcdb/base.html' %}
+
+{% block title %}{{ element.name }} - Skeletal elements - HominIndex{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <a class="backlink" href="{% url 'hcdb:element_list' %}">All skeletal elements</a>
+    <h1>{{ element.name }}</h1>
+    {% if element.description %}<p class="lede">{{ element.description }}</p>{% endif %}
+</div>
+
+<div class="detail">
+    <div class="detail__main">
+        <section class="section" aria-labelledby="chars-h">
+            <div class="section__head">
+                <h2 id="chars-h">Characters</h2>
+                <span class="section__count">{{ characters|length }}</span>
+            </div>
+            {% if characters %}
+            <div class="table-wrap">
+                <table class="data">
+                    <thead><tr><th>Character</th><th>Region</th><th>Type</th><th class="num">States</th><th>Sources</th></tr></thead>
+                    <tbody>
+                        {% for character in characters %}
+                        <tr>
+                            <td class="primary"><a href="{% url 'hcdb:character_detail' character.pk %}">{{ character.character }}</a></td>
+                            <td>{% if character.anatomical_region %}<span class="region" data-region="{{ character.anatomical_region }}">{{ character.get_anatomical_region_display }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+                            <td>{{ character.get_character_type_display|default:"—" }}</td>
+                            <td class="num">{{ character.state_count }}</td>
+                            <td class="small">{% for pub in character.publications.all %}<a href="{% url 'hcdb:publication_detail' pub.pk %}">{{ pub }}</a>{% if not forloop.last %}; {% endif %}{% empty %}<span class="muted">—</span>{% endfor %}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p class="empty">No characters are linked to this element yet.</p>
+            {% endif %}
+        </section>
+
+        {% if publications %}
+        <section class="section" aria-labelledby="pubs-h">
+            <div class="section__head">
+                <h2 id="pubs-h">Publications using these characters</h2>
+                <span class="section__count">{{ publications|length }}</span>
+            </div>
+            <div class="table-wrap">
+                <table class="data">
+                    <thead><tr><th>Publication</th><th class="num">Characters on this element</th></tr></thead>
+                    <tbody>
+                        {% for pub in publications %}
+                        <tr>
+                            <td class="primary"><a href="{% url 'hcdb:publication_detail' pub.pk %}">{{ pub }}</a></td>
+                            <td class="num"><a href="{% url 'hcdb:character_list' %}?element={{ element.pk }}&amp;publication={{ pub.pk }}">{{ pub.character_count }}</a></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        {% endif %}
+    </div>
+
+    <aside class="detail__aside panel" aria-label="Element facts">
+        <dl class="facts">
+            <div><dt>Anatomical region</dt><dd>{% if element.anatomical_region %}<span class="region" data-region="{{ element.anatomical_region }}">{{ element.get_anatomical_region_display }}</span>{% else %}Several regions{% endif %}</dd></div>
+            <div><dt>Characters</dt><dd class="num">{{ characters|length }}</dd></div>
+            <div><dt>Publications</dt><dd class="num">{{ publications|length }}</dd></div>
+            {% if element.uberon_ID %}<div><dt>UBERON</dt><dd><a href="https://www.ebi.ac.uk/ols4/search?q={{ element.uberon_ID|urlencode }}&amp;ontology=uberon">{{ element.uberon_ID }}</a></dd></div>{% endif %}
+        </dl>
+    </aside>
+</div>
+{% endblock %}
