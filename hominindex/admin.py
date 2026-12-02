@@ -1,8 +1,15 @@
+from datetime import date
+
+from django.contrib import messages
+from django.db import transaction
 from django.urls import reverse
-from django.utils.html import format_html
+from django.utils.html import format_html, format_html_join
 from django.contrib import admin
 from .models import (Character, CharacterState, Fossil, FossilCharacterState,
-                     SkeletalElement, Publication, CharacterPublication, TaxonCharacterState)
+                     SkeletalElement, Publication, CharacterPublication, TaxonCharacterState,
+                     ANALYSIS_METHOD_CHOICES, Taxon, TaxonAlias)
+from .automation import (apply_crossref, parse_state_text, resolve_taxon, similar_characters, sync_elements,
+                         taxon_index, text_matches_states)
 from import_export.admin import ImportExportModelAdmin
 from import_export import resources, fields, widgets
 from django.urls import include, path
@@ -130,7 +137,7 @@ class PublicationResource(resources.ModelResource):
         model = Publication
         import_id_fields = ['citation_key']
         fields = ('id', 'citation_key', 'authors', 'year', 'title', 'journal', 'volume',
-                  'issue', 'pages', 'doi', 'url', 'notes')
+                  'issue', 'pages', 'doi', 'url', 'analysis_method', 'notes')
 
 
 class CharacterPublicationResource(resources.ModelResource):
@@ -156,8 +163,38 @@ admin.site.register(SkeletalElement, SkeletalElementAdmin)
 
 class PublicationAdmin(ImportExportModelAdmin, admin.ModelAdmin):
     resource_class = PublicationResource
-    list_display = ['citation_key', 'authors', 'year', 'title', 'journal', 'character_count']
-    list_filter = ['year']
+    list_display = ['citation_key', 'authors', 'year', 'title', 'journal', 'analysis_method', 'character_count']
+    list_filter = ['analysis_method', 'year']
+    actions = ['fill_from_doi', 'set_parsimony', 'set_bayesian', 'set_both', 'set_other', 'set_none']
+
+    def save_model(self, request, obj, form, change):
+        # New DOI entered: fill the blank fields from Crossref before saving
+        if obj.doi and (not change or 'doi' in form.changed_data):
+            try:
+                changed = apply_crossref(obj)
+                if changed:
+                    self.message_user(request, "Filled from the DOI (Crossref): " + ', '.join(changed)
+                                      + ". Check them.", messages.INFO)
+            except ValueError as e:
+                self.message_user(request, f"DOI lookup failed: {e}", messages.WARNING)
+        was_blank = not obj.citation_key
+        super().save_model(request, obj, form, change)
+        if was_blank:
+            self.message_user(request, f"Citation key set to '{obj.citation_key}'.", messages.INFO)
+
+    @admin.action(description='Fill blank fields from DOI (Crossref)')
+    def fill_from_doi(self, request, queryset):
+        done, failed = 0, []
+        for p in queryset.exclude(doi__isnull=True).exclude(doi=''):
+            try:
+                if apply_crossref(p):
+                    p.save()
+                    done += 1
+            except ValueError as e:
+                failed.append(f"{p.citation_key}: {e}")
+        self.message_user(request, f"Updated {done} publication(s) from their DOI.")
+        for f in failed[:10]:
+            self.message_user(request, f, messages.WARNING)
     search_fields = ['citation_key', 'authors', 'title', 'journal', 'doi']
     # The character links are NOT shown as an editable inline here: a source with hundreds of
     # characters makes the form exceed Django's 1,000-field limit (TooManyFieldsSent) on save.
@@ -175,6 +212,31 @@ class PublicationAdmin(ImportExportModelAdmin, admin.ModelAdmin):
     def character_count(self, obj):
         return obj.characters.distinct().count()
     character_count.short_description = 'Characters'
+
+    def _set_method(self, request, queryset, code):
+        n = queryset.update(analysis_method=code)
+        label = dict(ANALYSIS_METHOD_CHOICES)[code]
+        self.message_user(request, f"Set analysis method to '{label}' for {n} publication(s).")
+
+    @admin.action(description='Set analysis method: Parsimony')
+    def set_parsimony(self, request, queryset):
+        self._set_method(request, queryset, 'PARS')
+
+    @admin.action(description='Set analysis method: Bayesian')
+    def set_bayesian(self, request, queryset):
+        self._set_method(request, queryset, 'BAYES')
+
+    @admin.action(description='Set analysis method: Parsimony and Bayesian')
+    def set_both(self, request, queryset):
+        self._set_method(request, queryset, 'BOTH')
+
+    @admin.action(description='Set analysis method: Other analysis')
+    def set_other(self, request, queryset):
+        self._set_method(request, queryset, 'OTHER')
+
+    @admin.action(description='Set analysis method: No phylogenetic analysis')
+    def set_none(self, request, queryset):
+        self._set_method(request, queryset, 'NONE')
 
 admin.site.register(Publication, PublicationAdmin)
 
@@ -208,6 +270,60 @@ class CharacterAdmin(ImportExportModelAdmin, admin.ModelAdmin):
 
     filter_horizontal = ['skeletal_elements']
     inlines = [CharacterStateInline, CharacterPublicationInline]
+    actions = ['create_states_from_text', 'link_elements_from_text']
+
+    def get_readonly_fields(self, request, obj=None):
+        # Once states are entered, these two are kept up to date from them automatically.
+        # (the text only while it agrees with the states; otherwise you can still correct it here)
+        ro = list(super().get_readonly_fields(request, obj))
+        if obj and obj.states.exists():
+            ro.append('number_of_states')
+            if text_matches_states(obj.state_code, obj.states.all()):
+                ro.append('state_code')
+        return ro
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        if not change or 'character' in form.changed_data:
+            similar = similar_characters(obj.character, exclude_pk=obj.pk)
+            if similar:
+                links = format_html_join(
+                    '; ', '<a href="{}">{}</a> ({})',
+                    ((reverse('admin:hominindex_character_change', args=[c.pk]), c.character, why)
+                     for c, why in similar[:5]))
+                self.message_user(request, format_html(
+                    "'{}' looks like an existing character: {}. If it is the same character, merge them "
+                    "rather than keeping both.", obj.character, links), messages.WARNING)
+
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        # runs after the form has set the skeletal elements, so the text link is not undone
+        for note in sync_elements(form.instance):
+            self.message_user(request, f"Filled automatically: {note}.", messages.INFO)
+
+    @admin.action(description='Create states from the state text (characters with no states yet)')
+    def create_states_from_text(self, request, queryset):
+        made, skipped = 0, []
+        with transaction.atomic():
+            for c in queryset:
+                if c.states.exists():
+                    continue
+                parsed = parse_state_text(c.state_code)
+                if not parsed:
+                    skipped.append(c.character)
+                    continue
+                for order, (code, name) in enumerate(parsed):
+                    CharacterState.objects.create(character=c, state_code=code, state_name=name, state_order=order)
+                made += 1
+        self.message_user(request, f"Created states for {made} character(s).")
+        if skipped:
+            self.message_user(request, f"Could not read the state text for {len(skipped)} character(s): "
+                              + '; '.join(skipped[:10]), messages.WARNING)
+
+    @admin.action(description='Link skeletal element from text and fill blank region / UBERON ID')
+    def link_elements_from_text(self, request, queryset):
+        n = sum(1 for c in queryset if sync_elements(c))
+        self.message_user(request, f"Updated {n} character(s).")
     
     def display_anatomical_region(self, obj):
         """Display the human-readable anatomical region"""
@@ -285,6 +401,10 @@ class CharacterStateAdmin(ImportExportModelAdmin, admin.ModelAdmin):
 admin.site.register(CharacterState, CharacterStateAdmin)
 
 
+def scorer_name(request):
+    return request.user.get_full_name() or request.user.get_username()
+
+
 class FossilCharacterStateInline(admin.TabularInline):
     model = FossilCharacterState
     extra = 1
@@ -292,6 +412,13 @@ class FossilCharacterStateInline(admin.TabularInline):
     autocomplete_fields = ['character_state']
     verbose_name = 'Character State'
     verbose_name_plural = 'Character States'
+
+    def get_formset(self, request, obj=None, **kwargs):
+        # new rows start with you as the scorer and today's date
+        formset = super().get_formset(request, obj, **kwargs)
+        formset.form.base_fields['assigned_by'].initial = scorer_name(request)
+        formset.form.base_fields['assigned_date'].initial = date.today
+        return formset
     
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
         """Optionally filter character states based on fossil's anatomical region"""
@@ -435,6 +562,12 @@ class FossilCharacterStateAdmin(ImportExportModelAdmin, admin.ModelAdmin):
         return obj.character_state.character.character
     get_character.short_description = 'Character'
     get_character.admin_order_field = 'character_state__character__character'
+
+    def get_changeform_initial_data(self, request):
+        initial = super().get_changeform_initial_data(request)
+        initial.setdefault('assigned_by', scorer_name(request))
+        initial.setdefault('assigned_date', date.today())
+        return initial
 
 
 admin.site.register(FossilCharacterState, FossilCharacterStateAdmin)
@@ -647,17 +780,70 @@ class TaxonCharacterStateResource(resources.ModelResource):
     class Meta:
         model = TaxonCharacterState
         import_id_fields = ['id']
-        fields = ('id', 'character', 'publication', 'taxon', 'raw_code', 'status', 'states',
+        fields = ('id', 'character', 'publication', 'taxon', 'taxon_ref', 'raw_code', 'status', 'states',
                   'character_number', 'notes')
 
 
 class TaxonCharacterStateAdmin(ImportExportModelAdmin, admin.ModelAdmin):
     resource_class = TaxonCharacterStateResource
-    list_display = ['taxon', 'character', 'raw_code', 'status', 'publication', 'character_number']
-    list_filter = ['publication', 'status', 'taxon']
+    list_display = ['taxon', 'taxon_ref', 'character', 'raw_code', 'status', 'publication', 'character_number']
+    list_filter = ['publication', 'status', 'taxon_ref', 'taxon']
+    actions = ['rematch_taxa']
+
+    @admin.action(description='Match taxon names to the Taxon table again (after adding taxa or aliases)')
+    def rematch_taxa(self, request, queryset):
+        index, n, missing = taxon_index(), 0, set()
+        for ts in queryset:
+            t = resolve_taxon(ts.taxon, index)
+            if t is None:
+                missing.add(ts.taxon)
+            elif t.pk != ts.taxon_ref_id:
+                TaxonCharacterState.objects.filter(pk=ts.pk).update(taxon_ref=t)
+                n += 1
+        self.message_user(request, f"Matched {n} coding(s).")
+        if missing:
+            self.message_user(request, f"No taxon found for: {', '.join(sorted(missing)[:20])}. "
+                              "Add them as taxa or aliases.", messages.WARNING)
     search_fields = ['taxon', 'character__character', 'publication__citation_key', 'raw_code']
     autocomplete_fields = ['character', 'publication', 'states']
     readonly_fields = ('created_at', 'updated_at')
     list_per_page = 50
 
 admin.site.register(TaxonCharacterState, TaxonCharacterStateAdmin)
+
+
+class TaxonAliasInline(admin.TabularInline):
+    model = TaxonAlias
+    extra = 1
+    fields = ['alias', 'notes']
+
+
+class TaxonAdmin(admin.ModelAdmin):
+    list_display = ['name', 'rank', 'alias_list', 'coding_count']
+    list_filter = ['rank']
+    search_fields = ['name', 'aliases__alias']
+    inlines = [TaxonAliasInline]
+
+    def alias_list(self, obj):
+        return ', '.join(a.alias for a in obj.aliases.all())
+    alias_list.short_description = 'Aliases'
+
+    def coding_count(self, obj):
+        return obj.codings.count()
+    coding_count.short_description = 'Codings'
+
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        # codings that did not match before may match this taxon now
+        index = taxon_index()
+        n = 0
+        for ts in TaxonCharacterState.objects.filter(taxon_ref__isnull=True):
+            t = resolve_taxon(ts.taxon, index)
+            if t is not None:
+                TaxonCharacterState.objects.filter(pk=ts.pk).update(taxon_ref=t)
+                n += 1
+        if n:
+            self.message_user(request, f"Matched {n} previously unmatched coding(s) to taxa.", messages.INFO)
+
+
+admin.site.register(Taxon, TaxonAdmin)

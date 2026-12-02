@@ -1,1 +1,29 @@
 # hominindex
+## Automations
+
+### Run automatically when data is saved (admin, imports, shell)
+- **Character states → character:** adding, editing or deleting a state updates `number_of_states`, and the
+  state summary text if it agreed with the states before the change. Text that disagrees is never overwritten.
+- **Skeletal element:** the `skeletal_element` text is linked to the matching SkeletalElement; a blank
+  anatomical region / UBERON ID is filled from the linked element.
+- **Duplicate warning:** saving a new or renamed character in the admin warns about existing characters
+  with the same or very similar name (names differing only by tooth/vertebra number or side are not flagged).
+- **Publications:** entering a DOI fills blank fields from Crossref; a blank citation key is made from the
+  first author and year (Strait1997, Strait1997a...). Set `CROSSREF_MAILTO` in settings to be polite to Crossref.
+- **Taxa:** taxon codings are matched to the Taxon table (P_boisei, P. boisei → Paranthropus boisei; add
+  aliases in the admin for anything else).
+- **Scoring:** new fossil scores start with you as `assigned_by` and today's date.
+
+### Commands (dry run unless `--commit`, where they change data)
+| Command | What it does |
+|---|---|
+| `check_data [--csv FILE] [--strict]` | Lists errors, gaps and possible duplicates. Read-only. |
+| `report_stats [--out DIR]` | Summary statistics, parsimony vs. Bayesian use, pairwise overlap → CSVs. |
+| `sync_characters [--commit]` | Applies the save-time rules above to existing characters; creates states from state text. |
+| `fill_from_doi [--overwrite] [--commit]` | Fills publication details from DOIs. |
+| `link_taxa [--create]` | Matches taxon codings to taxa; lists names with no taxon. |
+| `make_scoring_sheet FOSSIL_ID --out FILE` | Blank scoring sheet for `import_fossil_scores`. |
+| `import_taxon_scores FILE --source KEY` | Now also reads NEXUS (.nex) and TNT (.tnt) matrices directly. |
+
+Admin actions: set analysis method, fill from DOI (Publications); create states from text, link element from
+text (Characters); re-match taxa (Taxon codings).

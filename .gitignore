@@ -230,3 +230,6 @@ __marimo__/
 
 # Data exports
 data.json
+
+# Generated reports (python manage.py report_stats / check_data --csv)
+reports/

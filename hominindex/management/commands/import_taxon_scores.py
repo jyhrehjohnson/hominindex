@@ -7,6 +7,11 @@ Expected layout (one row per character, one column per taxon), e.g. Strait & Gri
 
 Use --transpose if the matrix has one row per taxon and one column per character instead.
 
+NEXUS (.nex/.nexus/.nxs, e.g. a MorphoBank download) and TNT (.tnt/.ss) files are read directly, with
+character names taken from CHARSTATELABELS / CHARLABELS or cnames:
+     python manage.py import_taxon_scores sources/dembo2015.nex --source Dembo2015 \\
+         --write-mapping sources/dembo2015_mapping.csv
+
 Two steps:
 
 1. Match the matrix rows to characters in the database and write the matching for you to check:
@@ -42,6 +47,7 @@ from collections import Counter
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
+from hominindex.automation import STOPWORDS, norm, words  # noqa: F401  (shared with check_data and the admin)
 from hominindex.models import Character, CharacterPublication, CharacterState, Publication, TaxonCharacterState
 
 MISSING = {'', '?'}
@@ -50,19 +56,6 @@ NA_WORDS = {'na'}  # "NA": missing data by default (R/Excel export); see --na-me
 BRACKETED = re.compile(r'[({\[](\d+)[)}\]]')  # Nexus/PAUP polymorphism, e.g. (01) or {123}
 VARIABLE_WORDS = {'variable', 'polymorphic'}
 SPLIT = re.compile(r'\s*(?:/|&|,|\+|\bor\b)\s*')
-
-
-STOPWORDS = {'a', 'an', 'the', 'of', 'in', 'at', 'to', 'and', 'on', 'for', 'relative', 'least', 'presumptive',
-             'males', 'male'}
-
-
-def words(name):
-    """Content words, ignoring order: 'Height of the masseter origin' == 'Masseter origin height'."""
-    return frozenset(w for w in norm(name).split() if w not in STOPWORDS)
-
-
-def norm(name):
-    return ' '.join(re.sub(r'[^a-z0-9 ]', ' ', name.lower()).split())
 
 
 def parse_code(raw, na_means='missing'):
@@ -93,11 +86,174 @@ def parse_code(raw, na_means='missing'):
     return 'SCORED', tokens, ''
 
 
+# ---- NEXUS and TNT matrices -----------------------------------------------------------------------------
+
+def _strip_brackets(text, open_='[', close=']'):
+    """Remove [comments] (nested ones too)."""
+    out, depth = [], 0
+    for ch in text:
+        if ch == open_:
+            depth += 1
+        elif ch == close and depth:
+            depth -= 1
+        elif not depth:
+            out.append(ch)
+    return ''.join(out)
+
+
+NEXUS_TOKEN = re.compile(r"'((?:[^']|'')*)'|\"([^\"]*)\"|([^\s,;/]+)|([,;/])")
+
+
+def _nexus_tokens(text):
+    for m in NEXUS_TOKEN.finditer(text):
+        if m.group(1) is not None:
+            yield ('word', m.group(1).replace("''", "'"))
+        elif m.group(2) is not None:
+            yield ('word', m.group(2))
+        elif m.group(3) is not None:
+            yield ('word', m.group(3).replace('_', ' '))
+        else:
+            yield ('punct', m.group(4))
+
+
+def _split_cells(seq, polymorph_open='({', polymorph_close=')}'):
+    """'01(01)?{12}-' -> ['0', '1', '(01)', '?', '(12)', '-']; polymorphic sets are written as (..)."""
+    cells, i = [], 0
+    seq = ''.join(seq.split())
+    while i < len(seq):
+        ch = seq[i]
+        if ch in polymorph_open:
+            j = i + 1
+            while j < len(seq) and seq[j] not in polymorph_close:
+                j += 1
+            inner = re.sub(r'[\s,&/]', '', seq[i + 1:j])
+            cells.append(f"({inner})")
+            i = j + 1
+        else:
+            cells.append(ch)
+            i += 1
+    return cells
+
+
+def read_nexus(path):
+    """Characters and taxa from the DATA or CHARACTERS block of a NEXUS file (e.g. from MorphoBank or Mesquite).
+
+    Character names (and the source's numbering) come from CHARSTATELABELS or CHARLABELS; if there are none
+    the characters are called 'Character 1', 'Character 2'... and you match them by hand in the mapping file.
+    Interleaved matrices, (01) and {01} polymorphisms, and custom MISSING / GAP symbols are handled.
+    """
+    with open(path, encoding='utf-8-sig', errors='replace') as f:
+        text = _strip_brackets(f.read())
+    block = re.search(r'begin\s+(?:data|characters)\s*;(.*?)\bend(?:block)?\s*;', text, re.I | re.S)
+    if not block:
+        raise CommandError('No DATA or CHARACTERS block found in the NEXUS file')
+    body = block.group(1)
+    fmt = re.search(r'\bformat\b(.*?);', body, re.I | re.S)
+    fmt = fmt.group(1) if fmt else ''
+    missing = re.search(r'missing\s*=\s*(\S)', fmt, re.I)
+    gap = re.search(r'gap\s*=\s*(\S)', fmt, re.I)
+    missing, gap = (missing.group(1) if missing else '?'), (gap.group(1) if gap else '-')
+    if re.search(r'\btokens\b', fmt, re.I) and not re.search(r'\bnotokens\b', fmt, re.I):
+        raise CommandError('NEXUS files in TOKENS format are not supported; export with single-symbol states')
+    nchar = re.search(r'nchar\s*=\s*(\d+)', body, re.I)
+    nchar = int(nchar.group(1)) if nchar else None
+
+    names = {}
+    labels = re.search(r'\bcharstatelabels\b(.*?);', body, re.I | re.S)
+    if labels:
+        tokens = list(_nexus_tokens(labels.group(1)))
+        i = 0
+        while i < len(tokens):
+            kind, val = tokens[i]
+            if kind == 'word' and val.isdigit() and i + 1 < len(tokens) and tokens[i + 1][0] == 'word':
+                names[int(val)] = tokens[i + 1][1].strip()
+                i += 2
+                while i < len(tokens) and tokens[i] != ('punct', ','):  # skip "/ state labels"
+                    i += 1
+            i += 1
+    else:
+        cl = re.search(r'\bcharlabels\b(.*?);', body, re.I | re.S)
+        if cl:
+            for n, (kind, val) in enumerate((t for t in _nexus_tokens(cl.group(1)) if t[0] == 'word'), start=1):
+                names[n] = val.strip()
+
+    mat = re.search(r'\bmatrix\b(.*?);', body, re.I | re.S)
+    if not mat:
+        raise CommandError('No MATRIX found in the NEXUS file')
+    seqs, order = {}, []
+    for line in mat.group(1).splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        m = re.match(r"'((?:[^']|'')*)'\s*(.*)$|(\S+)\s*(.*)$", line)
+        taxon = (m.group(1).replace("''", "'") if m.group(1) is not None else m.group(3)).strip()
+        rest = m.group(2) if m.group(1) is not None else m.group(4)
+        if taxon not in seqs:
+            seqs[taxon] = ''
+            order.append(taxon)
+        seqs[taxon] += rest
+    return _build(seqs, order, names, nchar, missing, gap, first_number=1)
+
+
+def read_tnt(path):
+    """Characters and taxa from a TNT file (xread ... ;). Names come from a cnames block if there is one.
+
+    TNT numbers characters from 0; those numbers are kept as the source's character numbers.
+    """
+    with open(path, encoding='utf-8-sig', errors='replace') as f:
+        text = f.read()
+    m = re.search(r'\bxread\b(.*?);', text, re.I | re.S)
+    if not m:
+        raise CommandError('No xread block found in the TNT file')
+    body = re.sub(r"'[^']*'", ' ', m.group(1), count=1)  # optional title in quotes
+    dims = re.match(r'\s*(\d+)\s+(\d+)\s*(.*)$', body, re.S)
+    if not dims:
+        raise CommandError('Could not read the number of characters and taxa after xread')
+    nchar, rest = int(dims.group(1)), dims.group(3)
+    seqs, order = {}, []
+    for line in rest.splitlines():
+        line = line.strip()
+        if not line or line.startswith('&'):
+            continue  # '&[num]' starts the next interleaved block
+        parts = line.split(None, 1)
+        taxon, codes = parts[0], (parts[1] if len(parts) > 1 else '')
+        if taxon not in seqs:
+            seqs[taxon] = ''
+            order.append(taxon)
+        seqs[taxon] += codes.replace('[', '(').replace(']', ')')
+    names = {}
+    cn = re.search(r'\bcnames\b(.*?)\n\s*;', text, re.I | re.S)
+    if cn:
+        for entry in re.finditer(r'\{\s*(\d+)\s+(\S+)', cn.group(1)):
+            names[int(entry.group(1))] = entry.group(2).replace('_', ' ')
+    return _build(seqs, order, names, nchar, '?', '-', first_number=0)
+
+
+def _build(seqs, order, names, nchar, missing, gap, first_number):
+    cells = {}
+    for taxon in order:
+        cells[taxon] = ['?' if c == missing else '-' if c == gap else c for c in _split_cells(seqs[taxon])]
+    lengths = {len(v) for v in cells.values()}
+    if len(lengths) != 1:
+        bad = ', '.join(f"{t} ({len(v)})" for t, v in cells.items())
+        raise CommandError(f"Taxa have different numbers of characters: {bad}")
+    width = lengths.pop()
+    if nchar and width != nchar:
+        raise CommandError(f"The matrix has {width} characters per taxon but the file says {nchar}")
+    chars = []
+    for k in range(width):
+        number = k + first_number
+        chars.append({'name': names.get(number) or f"Character {number}", 'number': str(number),
+                      'codes': {t: cells[t][k] for t in order}})
+    return chars, order
+
+
 class Command(BaseCommand):
     help = "Import species-level character codings from a matrix CSV (two steps: --write-mapping, then --mapping)."
 
     def add_arguments(self, parser):
-        parser.add_argument('csv_path')
+        parser.add_argument('csv_path', help='Matrix file: .csv, or a NEXUS (.nex, .nexus, .nxs) or TNT (.tnt, .ss) '
+                                             'file, read directly (--name-column etc. are only used for CSV)')
         parser.add_argument('--source', required=True, help='citation_key of the publication, e.g. Strait2004')
         parser.add_argument('--name-column', default='Character', help='Column with character names')
         parser.add_argument('--number-column', default=None, help="Column with the source's character numbers")
@@ -118,6 +274,11 @@ class Command(BaseCommand):
 
     # ---- reading ---------------------------------------------------------------
     def read_matrix(self, opts):
+        ext = opts['csv_path'].lower().rsplit('.', 1)[-1]
+        if ext in ('nex', 'nexus', 'nxs'):
+            return read_nexus(opts['csv_path'])
+        if ext in ('tnt', 'ss'):
+            return read_tnt(opts['csv_path'])
         with open(opts['csv_path'], newline='', encoding='utf-8-sig') as f:
             rows = [[c.strip() for c in r] for r in csv.reader(f)]
         rows = [r for r in rows if any(r)]

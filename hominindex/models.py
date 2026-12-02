@@ -192,10 +192,20 @@ class SkeletalElement(models.Model):
         return self.name
 
 
+ANALYSIS_METHOD_CHOICES = (
+    ('PARS', 'Parsimony'),
+    ('BAYES', 'Bayesian'),
+    ('BOTH', 'Parsimony and Bayesian'),
+    ('OTHER', 'Other analysis (e.g. distance, likelihood, morphometric)'),
+    ('NONE', 'No phylogenetic analysis (description, diagnosis, scoring standard)'),
+)
+
+
 class Publication(models.Model):
     """A publication or other source (e.g., ASUDAS) that defines, describes or uses characters."""
-    citation_key = models.CharField(max_length=50, unique=True,
-                                    help_text="Short unique key, e.g. Strait1997, Dembo2015")
+    citation_key = models.CharField(max_length=50, unique=True, blank=True,
+                                    help_text="Short unique key, e.g. Strait1997, Dembo2015. "
+                                              "Leave blank to have one made from the first author and year.")
     authors = models.CharField(max_length=500, help_text="Author list, e.g. 'Strait, D.S., Grine, F.E., Moniz, M.A.'")
     year = models.IntegerField(null=True, blank=True)
     title = models.TextField(null=True, blank=True)
@@ -205,6 +215,8 @@ class Publication(models.Model):
     pages = models.CharField(max_length=30, null=True, blank=True)
     doi = models.CharField(max_length=100, null=True, blank=True, verbose_name='DOI')
     url = models.URLField(null=True, blank=True, verbose_name='URL')
+    analysis_method = models.CharField(max_length=10, choices=ANALYSIS_METHOD_CHOICES, null=True, blank=True,
+                                       help_text="How this source analyzed its characters. Leave blank if not yet checked.")
     notes = models.TextField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -216,6 +228,12 @@ class Publication(models.Model):
 
     def __str__(self):
         return f"{self.authors} ({self.year})" if self.year else self.authors
+
+    def save(self, *args, **kwargs):
+        if not self.citation_key:
+            from .automation import suggest_citation_key
+            self.citation_key = suggest_citation_key(self.authors, self.year, exclude_pk=self.pk)
+        super().save(*args, **kwargs)
 
 
 class CharacterPublication(models.Model):
@@ -254,6 +272,46 @@ TAXON_SCORE_STATUS_CHOICES = (
 )
 
 
+TAXON_RANK_CHOICES = (
+    ('SPECIES', 'Species'),
+    ('GENUS', 'Genus'),
+    ('HIGHER', 'Tribe or higher'),
+    ('GROUP', 'Composite or informal group'),
+)
+
+
+class Taxon(models.Model):
+    """One taxon, so that codings written differently in different sources ('P_boisei', 'P. boisei',
+    'Paranthropus boisei') can be counted together. Abbreviated genus forms are matched automatically;
+    add anything else (old names, misspellings, matrix labels) as an alias."""
+    name = models.CharField(max_length=100, unique=True, help_text="Accepted name, e.g. Paranthropus boisei")
+    rank = models.CharField(max_length=10, choices=TAXON_RANK_CHOICES, default='SPECIES')
+    notes = models.TextField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['name']
+        verbose_name_plural = 'Taxa'
+
+    def __str__(self):
+        return self.name
+
+
+class TaxonAlias(models.Model):
+    taxon = models.ForeignKey(Taxon, on_delete=models.CASCADE, related_name='aliases')
+    alias = models.CharField(max_length=100, unique=True,
+                             help_text="Another way a source writes this taxon, e.g. 'Zinjanthropus boisei' or 'OH5'")
+    notes = models.CharField(max_length=200, null=True, blank=True)
+
+    class Meta:
+        ordering = ['alias']
+        verbose_name_plural = 'Taxon aliases'
+
+    def __str__(self):
+        return f"{self.alias} -> {self.taxon}"
+
+
 class TaxonCharacterState(models.Model):
     """How a source coded a character for a species (or other taxon).
 
@@ -265,6 +323,9 @@ class TaxonCharacterState(models.Model):
                                     help_text="Source of this coding")
     taxon = models.CharField(max_length=100,
                              help_text="Taxon as named in the source, e.g. 'Paranthropus boisei' or 'P_boisei'")
+    taxon_ref = models.ForeignKey(Taxon, on_delete=models.SET_NULL, null=True, blank=True, related_name='codings',
+                                  verbose_name='matched taxon',
+                                  help_text="Filled in automatically from the name as written; set by hand if it is not")
     raw_code = models.CharField(max_length=50, blank=True,
                                 help_text="The code exactly as written in the source, e.g. 0, 0/1, ?, -")
     status = models.CharField(max_length=10, choices=TAXON_SCORE_STATUS_CHOICES, default='SCORED')
