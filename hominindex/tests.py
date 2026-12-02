@@ -3,6 +3,7 @@
 They use a temporary empty database (your data is never touched), so your Postgres user needs permission
 to create databases (it has it by default on a Mac install).
 """
+import csv
 import io
 import os
 import tempfile
@@ -17,8 +18,8 @@ from django.urls import reverse
 from .automation import (duplicate_reason, merge_characters, parse_state_text, resolve_taxon,
                          suggest_citation_key, text_matches_states)
 from .management.commands.import_taxon_scores import read_nexus, read_tnt
-from .models import (Character, CharacterPublication, CharacterState, Fossil, FossilCharacterState, Publication,
-                     SkeletalElement, TaxonCharacterState)
+from .models import (Character, CharacterPublication, CharacterRelation, CharacterState, DuplicateDecision, Fossil,
+                     FossilCharacterState, Publication, SkeletalElement, SourceState, TaxonCharacterState)
 
 
 def make_character(name, states=(('0', 'Absent'), ('1', 'Present')), **kw):
@@ -235,3 +236,118 @@ class AdminTests(TestCase):
         r = self.client.get(reverse('admin:hominindex_fossilcharacterstate_add'))
         self.assertEqual(r.context['adminform'].form.initial['assigned_by'], 'curator')
         self.assertEqual(r.context['adminform'].form.initial['assigned_date'], date.today())
+
+
+class VariantMergeTests(TestCase):
+    def setUp(self):
+        self.pub = Publication.objects.create(citation_key='Dembo2015', authors='Dembo', year=2015)
+        self.keep = make_character('Subarcuate fossa depth', states=(('0', 'Shallow'), ('1', 'Deep')))
+        self.dup = make_character('Depth of subarcuate fossa', states=(('0', 'Deep'), ('1', 'Shallow'), ('2', 'Absent')))
+        CharacterPublication.objects.create(character=self.dup, publication=self.pub, role='CHAR')
+        self.fossil = Fossil.objects.create(fossil_id='OH 5', anatomical_region='CR')
+        FossilCharacterState.objects.create(fossil=self.fossil, character_state=self.dup.states.get(state_code='0'))
+
+    def test_variant_keeps_source_states_mapped_by_name(self):
+        merge_characters(self.keep, [self.dup], variant=True)
+        self.keep.refresh_from_db()
+        self.assertEqual(self.keep.states.count(), 2)  # accepted states unchanged
+        link = self.keep.character_publications.get(publication=self.pub)
+        self.assertEqual(link.version_type, 'STATES')
+        mapped = {s.source_code: [m.state_name for m in s.maps_to.all()] for s in link.source_states.all()}
+        self.assertEqual(mapped, {'0': ['Deep'], '1': ['Shallow'], '2': []})
+        score = FossilCharacterState.objects.get(fossil=self.fossil)
+        self.assertEqual((score.character_state.character, score.character_state.state_name), (self.keep, 'Deep'))
+
+    def test_variant_stops_when_scores_have_nowhere_to_go(self):
+        FossilCharacterState.objects.create(fossil=self.fossil, character_state=self.dup.states.get(state_code='2'))
+        with self.assertRaises(ValueError):
+            merge_characters(self.keep, [self.dup], variant=True)
+
+
+class WorksheetTests(TestCase):
+    def setUp(self):
+        self.el = SkeletalElement.objects.create(name='Temporal')
+        self.a = make_character('Depth of subarcuate fossa')
+        self.b = make_character('Subarcuate fossa depth')
+        self.c = make_character('Projection of the mastoid process relative to the cranial base')
+        self.d = make_character('Mastoid process projection')
+        for ch in (self.a, self.b, self.c, self.d):
+            ch.skeletal_elements.add(self.el)
+        self.dir = tempfile.mkdtemp()
+
+    def sheet(self):
+        path = os.path.join(self.dir, 'sheet.csv')
+        call_command('duplicate_worksheet', out=path, element='Temporal', stdout=io.StringIO())
+        with open(path, newline='', encoding='utf-8-sig') as f:
+            return path, list(csv.DictReader(f))
+
+    def save(self, path, rows):
+        with open(path, 'w', newline='', encoding='utf-8-sig') as f:
+            w = csv.DictWriter(f, fieldnames=list(rows[0]))
+            w.writeheader()
+            w.writerows(rows)
+
+    def test_worksheet_finds_pairs_and_apply_logs_decisions(self):
+        path, rows = self.sheet()
+        found = {frozenset((int(r['a_id']), int(r['b_id']))) for r in rows}
+        self.assertIn(frozenset((self.a.pk, self.b.pk)), found)
+        self.assertIn(frozenset((self.c.pk, self.d.pk)), found)  # same element, shared words
+        for r in rows:
+            if {int(r['a_id']), int(r['b_id'])} == {self.a.pk, self.b.pk}:
+                r.update(outcome='SAME', keep_id=str(self.b.pk), reason='reworded', decided_by='JJ')
+            else:
+                r.update(outcome='RELATED', relation='NOT_INDEPENDENT', decided_by='JJ')
+        self.save(path, rows)
+        call_command('apply_duplicate_decisions', path, stdout=io.StringIO())  # dry run
+        self.assertEqual(DuplicateDecision.objects.count(), 0)
+        call_command('apply_duplicate_decisions', path, commit=True, stdout=io.StringIO())
+        self.a.refresh_from_db()
+        self.assertEqual(self.a.synonym_of, self.b)
+        self.assertEqual(CharacterRelation.objects.count(), 1)
+        self.assertEqual(DuplicateDecision.objects.get(outcome='RELATED').review_status, 'PENDING')
+        self.assertEqual(DuplicateDecision.objects.get(outcome='SAME').kept, self.b)
+        _, rows = self.sheet()
+        self.assertEqual(rows, [])  # decided pairs are not listed again
+
+    def test_any_bad_row_applies_nothing(self):
+        path, rows = self.sheet()
+        rows[0].update(outcome='SAME', keep_id='999999', decided_by='JJ')
+        rows[1].update(outcome='DIFFERENT', decided_by='JJ')
+        self.save(path, rows)
+        from django.core.management.base import CommandError
+        with self.assertRaises(CommandError):
+            call_command('apply_duplicate_decisions', path, commit=True, stdout=io.StringIO())
+        self.assertEqual(DuplicateDecision.objects.count(), 0)
+
+
+class HistoryTests(TestCase):
+    def setUp(self):
+        self.p1 = Publication.objects.create(citation_key='Strait1997', authors='Strait', year=1997)
+        self.p2 = Publication.objects.create(citation_key='Dembo2015', authors='Dembo', year=2015)
+        self.c = make_character('Sagittal crest')
+        CharacterPublication.objects.create(character=self.c, publication=self.p1, role='CHAR', version_type='ORIGINAL')
+        self.l2 = CharacterPublication.objects.create(character=self.c, publication=self.p2, role='CHAR',
+                                                      derived_from=self.p1,
+                                                      original_states='Absent (0); Present (1); Large (2)')
+
+    def test_build_source_states(self):
+        call_command('build_source_states', stdout=io.StringIO())
+        self.assertEqual(SourceState.objects.count(), 0)  # dry run
+        call_command('build_source_states', commit=True, stdout=io.StringIO())
+        mapped = {s.source_label: [m.state_code for m in s.maps_to.all()] for s in self.l2.source_states.all()}
+        self.assertEqual(mapped, {'Absent': ['0'], 'Present': ['1'], 'Large': []})
+        call_command('build_source_states', from_accepted=True, source='Strait1997', commit=True, stdout=io.StringIO())
+        self.assertEqual(SourceState.objects.filter(link__publication=self.p1).count(), 2)
+
+    def test_history_report_page_and_downloads(self):
+        call_command('build_source_states', commit=True, stdout=io.StringIO())
+        with tempfile.TemporaryDirectory() as d:
+            call_command('character_history', out=d, stdout=io.StringIO())
+            with open(os.path.join(d, 'borrowing.csv')) as f:
+                rows = list(csv.DictReader(f))
+            self.assertEqual((rows[0]['earlier_source'], rows[0]['later_says_taken_from_earlier']), ('Strait1997', '1'))
+        page = self.client.get(reverse('hominindex:character_detail', args=[self.c.pk])).content.decode()
+        self.assertIn('History in the literature', page)
+        self.assertIn('Original definition', page)
+        for name in ('source_states', 'character_relations', 'duplicate_decisions', 'character_sources'):
+            self.assertEqual(self.client.get(reverse('hominindex:download_table', args=[name])).status_code, 200)

@@ -34,6 +34,7 @@ class Character(models.Model):
     skeletal_elements = models.ManyToManyField('SkeletalElement', related_name='characters', blank=True,
                                                help_text="Skeletal element(s) this character is scored on")
     publications = models.ManyToManyField('Publication', through='CharacterPublication',
+                                          through_fields=('character', 'publication'),
                                           related_name='characters', blank=True,
                                           help_text="Publications that define, describe or use this character")
     synonym_of = models.ForeignKey('self', on_delete=models.SET_NULL, null=True, blank=True,
@@ -240,6 +241,15 @@ class Publication(models.Model):
         super().save(*args, **kwargs)
 
 
+VERSION_TYPE_CHOICES = (
+    ('ORIGINAL', 'Original definition'),
+    ('SAME', 'Same (unchanged from an earlier source)'),
+    ('REWORDED', 'Reworded (same states)'),
+    ('RECODED', 'Recoded (same states, different codes or order)'),
+    ('STATES', 'States changed (added, removed, merged, split or redefined)'),
+)
+
+
 class CharacterPublication(models.Model):
     """How a given publication uses a given character -- the 'uses' record."""
     character = models.ForeignKey(Character, on_delete=models.CASCADE, related_name='character_publications')
@@ -253,6 +263,12 @@ class CharacterPublication(models.Model):
     original_states = models.TextField(null=True, blank=True,
                                        help_text="States/coding as given in the source, if they differ")
     page = models.CharField(max_length=30, null=True, blank=True, help_text="Page, table or figure in the source")
+    version_type = models.CharField(max_length=10, choices=VERSION_TYPE_CHOICES, null=True, blank=True,
+                                    help_text="How this source's version relates to earlier ones. Blank = not yet assessed.")
+    derived_from = models.ForeignKey('Publication', on_delete=models.SET_NULL, null=True, blank=True,
+                                     related_name='derived_character_links',
+                                     help_text="Earlier publication this source took the character from, if it says so "
+                                               "or the wording shows it")
     notes = models.TextField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -349,3 +365,101 @@ class TaxonCharacterState(models.Model):
 
     def __str__(self):
         return f"{self.taxon} - {self.character} = {self.raw_code} ({self.publication.citation_key})"
+
+
+class SourceState(models.Model):
+    """A state exactly as one source defines it, mapped to the accepted state(s) in this database.
+
+    One source state mapped to two accepted states = the source lumped them; two source states mapped to one
+    accepted state = the source split it."""
+    link = models.ForeignKey(CharacterPublication, on_delete=models.CASCADE, related_name='source_states',
+                             help_text="The source's version of the character this state belongs to")
+    source_code = models.CharField(max_length=10, help_text="Code in the source (0, 1, 2, A...)")
+    source_label = models.CharField(max_length=300, help_text="State name as written in the source")
+    description = models.TextField(null=True, blank=True)
+    order = models.IntegerField(default=0)
+    maps_to = models.ManyToManyField(CharacterState, blank=True, related_name='source_states',
+                                     help_text="Accepted state(s) this source state corresponds to")
+    notes = models.TextField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['link', 'order', 'source_code']
+        unique_together = ['link', 'source_code']
+        verbose_name = 'Source state'
+
+    def __str__(self):
+        return f"{self.link.publication.citation_key}: {self.source_label} ({self.source_code})"
+
+
+RELATION_TYPE_CHOICES = (
+    ('SPLIT_INTO', 'was split into'),
+    ('NARROWER', 'is narrower than'),
+    ('OVERLAPS', 'overlaps with'),
+    ('NOT_INDEPENDENT', 'is not independent of'),
+)
+
+
+class CharacterRelation(models.Model):
+    """Two distinct accepted characters that are connected: 'A was split into B', 'A is narrower than B'..."""
+    from_character = models.ForeignKey(Character, on_delete=models.CASCADE, related_name='relations_out')
+    relation_type = models.CharField(max_length=20, choices=RELATION_TYPE_CHOICES)
+    to_character = models.ForeignKey(Character, on_delete=models.CASCADE, related_name='relations_in')
+    publication = models.ForeignKey('Publication', on_delete=models.SET_NULL, null=True, blank=True,
+                                    related_name='character_relations',
+                                    help_text="Where the split or change was made, if known")
+    notes = models.TextField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ['from_character', 'relation_type', 'to_character']
+        verbose_name = 'Character relationship'
+
+    def __str__(self):
+        return f"{self.from_character} {self.get_relation_type_display()} {self.to_character}"
+
+
+OUTCOME_CHOICES = (
+    ('SAME', 'Same character'),
+    ('VARIANT', 'Same character, variant states'),
+    ('RELATED', 'Related, not the same'),
+    ('DIFFERENT', 'Different characters'),
+    ('ERROR', 'Data error'),
+)
+REVIEW_STATUS_CHOICES = (
+    ('NOT_NEEDED', 'Not needed'),
+    ('PENDING', 'Pending review'),
+    ('CONFIRMED', 'Confirmed'),
+    ('DISPUTED', 'Disputed'),
+)
+
+
+class DuplicateDecision(models.Model):
+    """The log of duplicate decisions (see the duplicate protocol). Names are copied in, so the log still reads
+    correctly after merges and renames."""
+    character_a = models.ForeignKey(Character, on_delete=models.SET_NULL, null=True, related_name='+')
+    character_b = models.ForeignKey(Character, on_delete=models.SET_NULL, null=True, related_name='+')
+    name_a = models.CharField(max_length=300)
+    name_b = models.CharField(max_length=300)
+    outcome = models.CharField(max_length=10, choices=OUTCOME_CHOICES)
+    kept = models.ForeignKey(Character, on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+                             help_text="Accepted character after a merge")
+    relation = models.ForeignKey(CharacterRelation, on_delete=models.SET_NULL, null=True, blank=True,
+                                 related_name='+')
+    reason = models.TextField(blank=True)
+    decided_by = models.CharField(max_length=100, blank=True)
+    decided_on = models.DateField(auto_now_add=True)
+    review_status = models.CharField(max_length=12, choices=REVIEW_STATUS_CHOICES, default='NOT_NEEDED')
+    reviewed_by = models.CharField(max_length=100, blank=True)
+    review_notes = models.TextField(blank=True)
+    applied = models.BooleanField(default=False, help_text="Merges, relationships and renames have been made")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = 'Duplicate decision'
+
+    def __str__(self):
+        return f"{self.name_a} / {self.name_b}: {self.get_outcome_display()}"

@@ -7,7 +7,8 @@ from django.utils.html import format_html, format_html_join
 from django.contrib import admin
 from .models import (Character, CharacterState, Fossil, FossilCharacterState,
                      SkeletalElement, Publication, CharacterPublication, TaxonCharacterState,
-                     ANALYSIS_METHOD_CHOICES, Taxon, TaxonAlias)
+                     ANALYSIS_METHOD_CHOICES, Taxon, TaxonAlias, SourceState, CharacterRelation,
+                     DuplicateDecision)
 from .automation import (apply_crossref, merge_characters, merge_conflicts, parse_state_text, resolve_taxon,
                          similar_characters, sync_elements, taxon_index, text_matches_states)
 from django.db.models import Count as _Count
@@ -123,8 +124,18 @@ class CharacterPublicationInline(admin.TabularInline):
     """Publications that define, describe or use a character (shown on the Character page)."""
     model = CharacterPublication
     extra = 1
-    autocomplete_fields = ['publication']
-    fields = ['publication', 'role', 'character_number', 'page', 'original_wording', 'original_states', 'notes']
+    autocomplete_fields = ['publication', 'derived_from']
+    fields = ['publication', 'role', 'character_number', 'page', 'version_type', 'derived_from', 'original_wording',
+              'original_states', 'notes', 'states_link']
+    readonly_fields = ['states_link']
+
+    @admin.display(description='Source states')
+    def states_link(self, obj):
+        if not obj.pk:
+            return ''
+        n = obj.source_states.count()
+        url = reverse('admin:hominindex_characterpublication_change', args=[obj.pk])
+        return format_html('<a href="{}">{} source state{}</a>', url, n, '' if n == 1 else 's')
 
 
 class SkeletalElementResource(resources.ModelResource):
@@ -146,8 +157,8 @@ class CharacterPublicationResource(resources.ModelResource):
     class Meta:
         model = CharacterPublication
         import_id_fields = ['id']
-        fields = ('id', 'character', 'publication', 'role', 'character_number', 'page',
-                  'original_wording', 'original_states', 'notes')
+        fields = ('id', 'character', 'publication', 'role', 'character_number', 'page', 'version_type',
+                  'derived_from', 'original_wording', 'original_states', 'notes')
 
 
 class SkeletalElementAdmin(ImportExportModelAdmin, admin.ModelAdmin):
@@ -243,12 +254,45 @@ class PublicationAdmin(ImportExportModelAdmin, admin.ModelAdmin):
 admin.site.register(Publication, PublicationAdmin)
 
 
+class SourceStateInline(admin.TabularInline):
+    """The source's own states, each mapped to accepted state(s) of the character."""
+    model = SourceState
+    extra = 1
+    fields = ['source_code', 'source_label', 'description', 'order', 'maps_to', 'notes']
+
+    def get_formset(self, request, obj=None, **kwargs):
+        self._link = obj
+        return super().get_formset(request, obj, **kwargs)
+
+    def formfield_for_manytomany(self, db_field, request, **kwargs):
+        if db_field.name == 'maps_to':
+            link = getattr(self, '_link', None)
+            kwargs['queryset'] = (CharacterState.objects.filter(character=link.character_id) if link
+                                  else CharacterState.objects.none())
+        return super().formfield_for_manytomany(db_field, request, **kwargs)
+
+
 class CharacterPublicationAdmin(ImportExportModelAdmin, admin.ModelAdmin):
     resource_class = CharacterPublicationResource
-    list_display = ['character', 'publication', 'role', 'character_number', 'page']
-    list_filter = ['role', 'publication']
+    list_display = ['character', 'publication', 'role', 'character_number', 'version_type', 'derived_from',
+                    'source_state_count']
+    list_filter = ['version_type', 'role', 'publication']
     search_fields = ['character__character', 'publication__citation_key', 'publication__authors']
-    autocomplete_fields = ['character', 'publication']
+    autocomplete_fields = ['character', 'publication', 'derived_from']
+    fields = ['character', 'publication', 'role', 'character_number', 'page', 'version_type', 'derived_from',
+              'original_wording', 'original_states', 'notes', 'accepted_states']
+    readonly_fields = ['accepted_states']
+    inlines = [SourceStateInline]
+
+    @admin.display(description='Source states')
+    def source_state_count(self, obj):
+        return obj.source_states.count()
+
+    @admin.display(description="Accepted states of this character")
+    def accepted_states(self, obj):
+        if not obj or not obj.pk:
+            return ''
+        return '; '.join(f"{s.state_name} ({s.state_code})" for s in obj.character.states.all()) or 'none entered'
 
 admin.site.register(CharacterPublication, CharacterPublicationAdmin)
 
@@ -304,17 +348,26 @@ class CharacterAdmin(ImportExportModelAdmin, admin.ModelAdmin):
         if keep is None:  # default: the one with the most attached data
             keep = max(chars, key=lambda c: (c.n_sources + c.n_taxon + c.n_scores, c.n_states, -c.pk))
         others = [c for c in chars if c.pk != keep.pk]
-        problems = merge_conflicts(keep, others)
+        variant = request.POST.get('variant') == '1'
+        problems = merge_conflicts(keep, others, variant=variant)
         if 'apply' in request.POST and not problems:
             try:
-                for line in merge_characters(keep, others):
+                for line in merge_characters(keep, others, variant=variant):
                     self.message_user(request, "Merged " + line)
+                for o in others:
+                    DuplicateDecision.objects.create(
+                        character_a=keep, character_b=o, name_a=keep.character, name_b=o.character,
+                        outcome='VARIANT' if variant else 'SAME', kept=keep, applied=True,
+                        decided_by=request.user.get_full_name() or request.user.get_username(),
+                        reason=request.POST.get('reason', ''),
+                        review_status='PENDING' if variant or request.POST.get('needs_review') else 'NOT_NEEDED')
             except ValueError as e:
                 self.message_user(request, str(e), messages.ERROR)
             return None
         return TemplateResponse(request, 'admin/hominindex/character/merge.html', {
             **self.admin_site.each_context(request), 'characters': chars, 'keep_pk': keep.pk,
-            'problems': problems, 'opts': self.model._meta})
+            'problems': problems, 'variant': variant, 'reason': request.POST.get('reason', ''),
+            'needs_review': bool(request.POST.get('needs_review')), 'opts': self.model._meta})
 
     def get_queryset(self, request):
         return super().get_queryset(request).select_related('synonym_of')
@@ -699,3 +752,40 @@ class TaxonAdmin(admin.ModelAdmin):
 
 
 admin.site.register(Taxon, TaxonAdmin)
+
+
+class CharacterRelationAdmin(admin.ModelAdmin):
+    list_display = ['from_character', 'relation_type', 'to_character', 'publication']
+    list_filter = ['relation_type', 'publication']
+    search_fields = ['from_character__character', 'to_character__character']
+    autocomplete_fields = ['from_character', 'to_character', 'publication']
+
+
+admin.site.register(CharacterRelation, CharacterRelationAdmin)
+
+
+class DuplicateDecisionAdmin(admin.ModelAdmin):
+    list_display = ['name_a', 'name_b', 'outcome', 'kept', 'review_status', 'decided_by', 'decided_on', 'applied']
+    list_filter = ['review_status', 'outcome', 'applied', 'decided_by']
+    search_fields = ['name_a', 'name_b', 'reason', 'review_notes']
+    readonly_fields = ['character_a', 'character_b', 'name_a', 'name_b', 'outcome', 'kept', 'relation', 'decided_on',
+                       'applied', 'created_at', 'updated_at']
+    fields = ['name_a', 'name_b', 'character_a', 'character_b', 'outcome', 'kept', 'relation', 'reason',
+              'decided_by', 'decided_on', 'applied', 'review_status', 'reviewed_by', 'review_notes']
+    actions = ['confirm', 'dispute']
+
+    def _review(self, request, queryset, status):
+        who = request.user.get_full_name() or request.user.get_username()
+        n = queryset.update(review_status=status, reviewed_by=who)
+        self.message_user(request, f"Marked {n} decision(s) as {dict(DuplicateDecision._meta.get_field('review_status').choices)[status].lower()}.")
+
+    @admin.action(description='Review: confirm the selected decisions')
+    def confirm(self, request, queryset):
+        self._review(request, queryset, 'CONFIRMED')
+
+    @admin.action(description='Review: dispute the selected decisions')
+    def dispute(self, request, queryset):
+        self._review(request, queryset, 'DISPUTED')
+
+
+admin.site.register(DuplicateDecision, DuplicateDecisionAdmin)

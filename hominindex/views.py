@@ -130,6 +130,23 @@ class CharacterDetailView(generic.DetailView):
         context = super().get_context_data(**kwargs)
         character = self.object
         context['synonyms'] = character.synonyms.order_by('character')
+        history = list(character.character_publications
+                       .select_related('publication', 'derived_from')
+                       .prefetch_related('source_states__maps_to')
+                       .order_by('publication__year', 'publication__citation_key', 'role'))
+        best = {}
+        for link in history:  # one row per source: the link carrying the most history
+            score = (bool(link.version_type), bool(link.derived_from_id), len(link.source_states.all()),
+                     link.role == 'CHAR')
+            if link.publication_id not in best or score > best[link.publication_id][0]:
+                best[link.publication_id] = (score, link)
+        ordered = sorted((link for _, link in best.values()),
+                         key=lambda l: (l.publication.year or 9999, l.publication.citation_key))
+        if any(l.version_type or l.derived_from_id or l.source_states.all() for l in ordered):
+            context['history'] = ordered
+        from .models import CharacterRelation
+        context['relations'] = list(CharacterRelation.objects.filter(Q(from_character=character) | Q(to_character=character))
+                                    .select_related('from_character', 'to_character', 'publication'))
         context['issues_url'] = issue_link(f"Correction: {character.character} (#{character.pk})",
                                            self.request.build_absolute_uri())
         

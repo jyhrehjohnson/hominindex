@@ -55,3 +55,17 @@ and the database settings), then:
 
 Give the admin a less guessable address with `DJANGO_ADMIN_URL`, or turn it off on the public server with
 `DJANGO_ADMIN_ENABLED=false` and curate on a private copy.
+
+## Duplicates and character history
+
+The full protocol (outcomes, naming rules, review) is in the project's protocol document. In short:
+
+| Command | What it does |
+|---|---|
+| `duplicate_worksheet --out FILE [--element NAME] [--region CODE] [--add ID,ID]` | Candidate duplicate pairs, side by side, with columns for your decisions. |
+| `apply_duplicate_decisions FILE [--commit]` | Applies a filled-in worksheet: SAME / VARIANT merges, RELATED relationships, renames; logs every decision. All or nothing. |
+| `build_source_states [--from-accepted --source KEY] [--commit]` | Creates each source's own states from its state text (or from the accepted states for one source), mapped to accepted states. |
+| `character_history [--out DIR]` | Timeline per character, stability across sources, borrowing between sources, relationships, decision log. |
+
+In the admin: *Merge selected characters* (tick *Variant states* for VARIANT); each source link has a version type,
+a "taken from" source and its source states; *Duplicate decisions* has Confirm / Dispute actions for the second reviewer.

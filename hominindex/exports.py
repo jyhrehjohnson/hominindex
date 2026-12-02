@@ -12,8 +12,8 @@ from datetime import date
 from django.conf import settings
 from django.db.models import Prefetch
 
-from .models import (Character, CharacterPublication, CharacterState, Fossil, FossilCharacterState, Publication,
-                     TaxonCharacterState)
+from .models import (Character, CharacterPublication, CharacterRelation, CharacterState, DuplicateDecision, Fossil,
+                     FossilCharacterState, Publication, SourceState, TaxonCharacterState)
 
 
 def _accepted():
@@ -68,13 +68,42 @@ def publications():
 
 
 def character_sources():
-    header = ['character_id', 'character', 'citation_key', 'role', 'character_number_in_source',
-              'original_wording', 'original_states', 'page']
+    header = ['character_id', 'character', 'citation_key', 'year', 'role', 'character_number_in_source',
+              'version_type', 'taken_from', 'original_wording', 'original_states', 'page']
     qs = CharacterPublication.objects.filter(character__synonym_of__isnull=True) \
-        .select_related('character', 'publication').order_by('character_id', 'publication__year')
-    return header, [[cp.character_id, cp.character.character, cp.publication.citation_key, cp.get_role_display(),
-                     cp.character_number or '', cp.original_wording or '', cp.original_states or '', cp.page or '']
+        .select_related('character', 'publication', 'derived_from').order_by('character_id', 'publication__year')
+    return header, [[cp.character_id, cp.character.character, cp.publication.citation_key, cp.publication.year or '',
+                     cp.get_role_display(), cp.character_number or '',
+                     cp.get_version_type_display() if cp.version_type else '',
+                     cp.derived_from.citation_key if cp.derived_from else '',
+                     cp.original_wording or '', cp.original_states or '', cp.page or '']
                     for cp in qs]
+
+
+def source_states():
+    header = ['character_id', 'character', 'citation_key', 'source_code', 'source_label', 'maps_to_state_codes',
+              'maps_to_state_names']
+    qs = SourceState.objects.filter(link__character__synonym_of__isnull=True) \
+        .select_related('link__character', 'link__publication').prefetch_related('maps_to') \
+        .order_by('link__character_id', 'link__publication__year', 'order')
+    return header, [[s.link.character_id, s.link.character.character, s.link.publication.citation_key,
+                     s.source_code, s.source_label, '/'.join(m.state_code for m in s.maps_to.all()),
+                     '/'.join(m.state_name for m in s.maps_to.all())] for s in qs]
+
+
+def character_relations():
+    header = ['from_character_id', 'from_character', 'relation', 'to_character_id', 'to_character', 'citation_key']
+    qs = CharacterRelation.objects.select_related('from_character', 'to_character', 'publication')
+    return header, [[r.from_character_id, r.from_character.character, r.get_relation_type_display(),
+                     r.to_character_id, r.to_character.character, r.publication.citation_key if r.publication else '']
+                    for r in qs]
+
+
+def duplicate_decisions():
+    header = ['name_a', 'name_b', 'outcome', 'accepted_character', 'reason', 'review_status', 'decided_on']
+    qs = DuplicateDecision.objects.select_related('kept').order_by('created_at')
+    return header, [[d.name_a, d.name_b, d.get_outcome_display(), d.kept.character if d.kept else '', d.reason,
+                     d.get_review_status_display(), d.decided_on.isoformat()] for d in qs]
 
 
 def taxon_codings():
@@ -126,6 +155,11 @@ TABLES = {
     'fossils': (fossils, 'Fossil specimens.'),
     'fossil_scores': (fossil_scores, 'Specimen-level character scores.'),
     'synonyms': (synonyms, 'Duplicate characters merged into another, and the character they now belong to.'),
+    'source_states': (source_states, "Each source's own states for a character, mapped to the accepted states."),
+    'character_relations': (character_relations, 'Characters split from, narrower than, overlapping with, or not '
+                                                 'independent of another.'),
+    'duplicate_decisions': (duplicate_decisions, 'The log of duplicate decisions: what was merged, kept apart or '
+                                                 'related, and why.'),
 }
 
 

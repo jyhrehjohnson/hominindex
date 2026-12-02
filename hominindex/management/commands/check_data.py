@@ -22,7 +22,8 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db.models import Count, Q
 
 from hominindex.automation import compare_text_and_states, duplicate_reason
-from hominindex.models import (Character, CharacterPublication, FossilCharacterState, Publication, SkeletalElement,
+from hominindex.models import (CharacterRelation, DuplicateDecision, SourceState,
+                               Character, CharacterPublication, FossilCharacterState, Publication, SkeletalElement,
                                TaxonCharacterState)
 
 UBERON = re.compile(r'UBERON:\d{7}')
@@ -118,6 +119,22 @@ class Command(BaseCommand):
                 + Count('taxon_scores', distinct=True)).filter(n__gt=0):
             add('ERROR', 'Synonym still has states, sources or codings attached (merge it again)', 'Character',
                 c.id, c.character, f"synonym of #{c.synonym_of_id}")
+
+        # ---------------- history and duplicate decisions
+        for ss in SourceState.objects.filter(maps_to__isnull=True, link__character__synonym_of__isnull=True) \
+                .select_related('link__character', 'link__publication'):
+            add('WARNING', 'Source state not mapped to an accepted state', 'SourceState', ss.id,
+                f"{ss.link.character} / {ss.link.publication.citation_key}", f"{ss.source_label} ({ss.source_code})")
+        for r in CharacterRelation.objects.filter(Q(from_character__synonym_of__isnull=False)
+                                                  | Q(to_character__synonym_of__isnull=False)):
+            add('ERROR', 'Relationship points to a synonym (merge it again or re-point it)', 'CharacterRelation',
+                r.id, str(r))
+        for d in DuplicateDecision.objects.filter(outcome='ERROR', applied=False):
+            add('WARNING', 'Data error logged in a duplicate decision, not yet fixed (set applied when fixed)',
+                'DuplicateDecision', d.id, f"{d.name_a}  |  {d.name_b}", d.reason)
+        for d in DuplicateDecision.objects.filter(review_status__in=['PENDING', 'DISPUTED']):
+            add('INFO', f"Duplicate decision {d.get_review_status_display().lower()}", 'DuplicateDecision', d.id,
+                f"{d.name_a}  |  {d.name_b}", d.get_outcome_display())
 
         # ---------------- publications
         for p in Publication.objects.annotate(n=Count('character_publications')).order_by('citation_key'):

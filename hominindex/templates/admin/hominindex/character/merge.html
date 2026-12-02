@@ -12,7 +12,7 @@
 codings, specimen scores, skeletal elements) moves to it. The others are kept as <em>synonyms</em>: hidden from
 public lists, and their old names and pages lead to the character you keep.</p>
 <p>A state with the same code and name in both is combined into one; a source's wording for the duplicate is kept
-as that source's original wording.</p>
+as that source's original wording. Each merge is added to the duplicate decision log.</p>
 
 {% if problems %}
 <div class="errornote">These must be fixed before merging:</div>
@@ -34,6 +34,16 @@ as that source's original wording.</p>
     {% endfor %}
     </tbody>
   </table>
+  <fieldset class="module aligned" style="margin-top:16px">
+    <div class="form-row"><label><input type="checkbox" name="variant" value="1" {% if variant %}checked{% endif %}>
+      <strong>Variant states</strong> (outcome VARIANT): the states divide the variation differently or are numbered
+      differently. The other records' states are kept as their sources' own states, mapped to accepted states with the
+      same name, instead of being added to the accepted states.</label></div>
+    <div class="form-row"><label>Reason (for the decision log)<br>
+      <textarea name="reason" rows="2" cols="80">{{ reason }}</textarea></label></div>
+    <div class="form-row"><label><input type="checkbox" name="needs_review" value="1" {% if needs_review %}checked{% endif %}>
+      Needs a second reviewer (variant merges always do)</label></div>
+  </fieldset>
   {% for c in characters %}<input type="hidden" name="_selected_action" value="{{ c.pk }}">{% endfor %}
   <input type="hidden" name="action" value="merge_characters">
   <p style="margin-top:16px">

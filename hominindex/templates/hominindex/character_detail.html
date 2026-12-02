@@ -70,6 +70,43 @@
             {% endif %}
         </section>
 
+        {% if history %}
+        <section class="section" aria-labelledby="history-h">
+            <div class="section__head">
+                <h2 id="history-h">History in the literature</h2>
+                <span class="section__count">{{ history|length }}</span>
+                <p class="section__note">How each source defined this character, oldest first: whether it changed the character, where it took it from, and its own states mapped to the states above.</p>
+            </div>
+            <div class="table-wrap">
+                <table class="data">
+                    <thead><tr><th class="num">Year</th><th>Source</th><th>Version</th><th>Taken from</th><th>Source's states</th></tr></thead>
+                    <tbody>
+                        {% for link in history %}
+                        <tr>
+                            <td class="num">{{ link.publication.year|default:"—" }}</td>
+                            <td class="primary"><a href="{% url 'hominindex:publication_detail' link.publication.pk %}">{{ link.publication.citation_key }}</a>{% if link.character_number %} <span class="small muted">#{{ link.character_number }}</span>{% endif %}</td>
+                            <td>{% if link.version_type %}<span class="tag">{{ link.get_version_type_display }}</span>{% else %}<span class="muted">Not assessed</span>{% endif %}</td>
+                            <td>{% if link.derived_from %}<a href="{% url 'hominindex:publication_detail' link.derived_from.pk %}">{{ link.derived_from.citation_key }}</a>{% endif %}</td>
+                            <td>{% for ss in link.source_states.all %}<div>{{ ss.source_label }} ({{ ss.source_code }}){% for m in ss.maps_to.all %}{% if forloop.first %} <span class="small muted">&rarr; {% endif %}{{ m.state_name }}{% if not forloop.last %}, {% else %}</span>{% endif %}{% endfor %}</div>{% endfor %}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        {% endif %}
+
+        {% if relations %}
+        <section class="section" aria-labelledby="related-h">
+            <div class="section__head"><h2 id="related-h">Related characters</h2><span class="section__count">{{ relations|length }}</span></div>
+            <ul class="linklist" style="flex-direction: column;">
+                {% for rel in relations %}
+                <li>{% if rel.from_character_id == character.pk %}This character {{ rel.get_relation_type_display }} <a href="{% url 'hominindex:character_detail' rel.to_character.pk %}">{{ rel.to_character.character }}</a>{% else %}<a href="{% url 'hominindex:character_detail' rel.from_character.pk %}">{{ rel.from_character.character }}</a> {{ rel.get_relation_type_display }} this character{% endif %}{% if rel.publication %} <span class="small muted">({{ rel.publication.citation_key }})</span>{% endif %}</li>
+                {% endfor %}
+            </ul>
+        </section>
+        {% endif %}
+
         <section class="section" aria-labelledby="taxa-h">
             <div class="section__head">
                 <h2 id="taxa-h">Species-level codings</h2>

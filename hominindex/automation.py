@@ -353,9 +353,13 @@ SCALAR_FIELDS = ['skeletal_element', 'anatomical_region', 'character_type', 'mul
                  'character_significance', 'uberon_ID', 'taxa_found', 'description']
 
 
-def merge_conflicts(keep, duplicates):
-    """Problems that would stop a merge: states with the same code but a different name, and two different
-    codings of the same taxon by the same source. Returns a list of sentences (empty = safe to merge)."""
+def merge_conflicts(keep, duplicates, variant=False):
+    """Problems that would stop a merge. Returns a list of sentences (empty = safe to merge).
+
+    SAME merge: a state with the same code but a different name in the two records.
+    VARIANT merge: a specimen score on a duplicate state that has no single accepted state to go to.
+    Both: two different codings of the same taxon by the same source.
+    """
     problems = []
     keep_states = {s.state_code.strip().lower(): s for s in keep.states.all()}
     keep_codings = {(t.publication_id, t.taxon): t for t in keep.taxon_scores.all()}
@@ -363,10 +367,16 @@ def merge_conflicts(keep, duplicates):
         if d.pk == keep.pk:
             continue
         for s in d.states.all():
+            if variant:
+                if s.fossil_character_states.exists() and _variant_target(keep, s) is None:
+                    problems.append(f"'{d}' state '{s.state_name}' ({s.state_code}) has specimen scores but no "
+                                    f"accepted state in '{keep}' with the same name. Rename it to match the accepted "
+                                    f"state it corresponds to, or move those scores by hand, before merging.")
+                continue
             k = keep_states.get(s.state_code.strip().lower())
             if k and _norm_state(k.state_code, k.state_name) != _norm_state(s.state_code, s.state_name):
                 problems.append(f"State {s.state_code} is '{k.state_name}' in '{keep}' but '{s.state_name}' in "
-                                f"'{d}'. Make the states agree (or renumber one) before merging.")
+                                f"'{d}'. If the states really differ, decide the pair as VARIANT instead.")
         for t in d.taxon_scores.select_related('publication'):
             k = keep_codings.get((t.publication_id, t.taxon))
             if k and k.raw_code.strip() != t.raw_code.strip():
@@ -375,35 +385,69 @@ def merge_conflicts(keep, duplicates):
     return problems
 
 
-def merge_characters(keep, duplicates):
-    """Merge duplicate characters into `keep`. Everything attached to a duplicate is moved to `keep`:
+def _variant_target(keep, state):
+    """The accepted state of `keep` with the same name as `state` (ignoring case and spacing), or None."""
+    want = ' '.join(state.state_name.split()).lower()
+    for k in keep.states.all():
+        if ' '.join(k.state_name.split()).lower() == want:
+            return k
+    return None
 
-    * states (a state with the same code and name as one of keep's is merged into it, and its specimen
-      scores and taxon codings follow it; other states are moved over)
-    * source links (the duplicate's name is recorded as the source's original wording if that is blank)
-    * species-level codings, skeletal elements, and blank descriptive fields
-    The duplicate is then kept as a synonym of `keep`, so its old name still finds the accepted character.
-    Raises ValueError (and changes nothing) if merge_conflicts() finds a problem.
+
+def _move_link(cp, keep, wording):
+    """Move a source link (and its source states) to `keep`, combining it with an existing link if needed."""
+    from .models import CharacterPublication, SourceState
+    if not cp.original_wording:
+        cp.original_wording = wording
+    existing = CharacterPublication.objects.filter(character=keep, publication=cp.publication_id,
+                                                   role=cp.role).first()
+    if existing is None:
+        cp.character = keep
+        cp.save()
+        return cp
+    for field in ('character_number', 'original_wording', 'original_states', 'page', 'notes', 'version_type',
+                  'derived_from'):
+        if not getattr(existing, field) and getattr(cp, field):
+            setattr(existing, field, getattr(cp, field))
+    existing.save()
+    for ss in SourceState.objects.filter(link=cp):
+        if not SourceState.objects.filter(link=existing, source_code=ss.source_code).exists():
+            ss.link = existing
+            ss.save()
+    cp.delete()
+    return existing
+
+
+def merge_characters(keep, duplicates, variant=False):
+    """Merge duplicate characters into `keep`.
+
+    SAME (variant=False): states with the same code and name are combined and their specimen scores and taxon
+    codings follow; other states are moved over.
+    VARIANT (variant=True): the duplicate's states are NOT added to the accepted states. They are kept as each of
+    the duplicate's sources' own states (source states), mapped to the accepted state with the same name where
+    there is one; specimen scores and taxon codings move to that accepted state.
+    Both: source links (with the duplicate's name kept as the source's original wording), taxon codings,
+    relationships, skeletal elements and blank descriptive fields move to `keep`, and the duplicate becomes a
+    synonym of `keep`. Raises ValueError, changing nothing, if merge_conflicts() finds a problem.
     """
     from django.db import transaction
-    from .models import CharacterPublication, CharacterState, FossilCharacterState, TaxonCharacterState
+    from .models import (CharacterPublication, CharacterRelation, CharacterState, FossilCharacterState, SourceState,
+                         TaxonCharacterState)
 
     duplicates = [d for d in duplicates if d.pk != keep.pk]
-    problems = merge_conflicts(keep, duplicates)
+    problems = merge_conflicts(keep, duplicates, variant=variant)
     if problems:
         raise ValueError(' '.join(problems))
     log = []
     with transaction.atomic():
         for d in duplicates:
             moved = Counter()
-            # --- states
-            for s in list(d.states.all()):
-                target = CharacterState.objects.filter(character=keep, state_code__iexact=s.state_code.strip()).first()
-                if target is None:
-                    s.character = keep
-                    s.save()
-                    moved['states moved'] += 1
-                    continue
+            dup_states = list(d.states.order_by('state_order', 'state_code'))
+            # --- source links first, so VARIANT states can be attached to them
+            links = [_move_link(cp, keep, d.character) for cp in CharacterPublication.objects.filter(character=d)]
+            moved['source links'] += len(links)
+
+            def retarget(s, target):
                 for fs in FossilCharacterState.objects.filter(character_state=s):
                     if FossilCharacterState.objects.filter(fossil=fs.fossil_id, character_state=target,
                                                            publication=fs.publication_id).exists():
@@ -415,28 +459,42 @@ def merge_characters(keep, duplicates):
                 for ts in TaxonCharacterState.objects.filter(states=s):
                     ts.states.remove(s)
                     ts.states.add(target)
-                for field in ('state_description', 'notes'):
-                    if not getattr(target, field) and getattr(s, field):
-                        setattr(target, field, getattr(s, field))
-                target.save()
-                s.delete()
-                moved['states merged'] += 1
-            # --- source links
-            for cp in list(CharacterPublication.objects.filter(character=d)):
-                if not cp.original_wording:
-                    cp.original_wording = d.character
-                existing = CharacterPublication.objects.filter(character=keep, publication=cp.publication_id,
-                                                               role=cp.role).first()
-                if existing:
-                    for field in ('character_number', 'original_wording', 'original_states', 'page', 'notes'):
-                        if not getattr(existing, field) and getattr(cp, field):
-                            setattr(existing, field, getattr(cp, field))
-                    existing.save()
-                    cp.delete()
-                else:
-                    cp.character = keep
-                    cp.save()
-                moved['source links'] += 1
+
+            if variant:
+                for i, s in enumerate(dup_states):
+                    target = _variant_target(keep, s)
+                    for link in links:
+                        ss, made = SourceState.objects.get_or_create(
+                            link=link, source_code=s.state_code,
+                            defaults={'source_label': s.state_name, 'description': s.state_description,
+                                      'order': s.state_order if s.state_order is not None else i})
+                        if target is not None:
+                            ss.maps_to.add(target)
+                        moved['source states'] += made
+                        if not link.version_type:
+                            link.version_type = 'STATES'
+                            link.save()
+                    if target is not None:
+                        retarget(s, target)
+                    for ts in TaxonCharacterState.objects.filter(states=s):
+                        ts.states.remove(s)
+                    s.delete()
+            else:
+                for s in dup_states:
+                    target = CharacterState.objects.filter(character=keep,
+                                                           state_code__iexact=s.state_code.strip()).first()
+                    if target is None:
+                        s.character = keep
+                        s.save()
+                        moved['states moved'] += 1
+                        continue
+                    retarget(s, target)
+                    for field in ('state_description', 'notes'):
+                        if not getattr(target, field) and getattr(s, field):
+                            setattr(target, field, getattr(s, field))
+                    target.save()
+                    s.delete()
+                    moved['states combined'] += 1
             # --- species-level codings
             for ts in list(TaxonCharacterState.objects.filter(character=d)):
                 if TaxonCharacterState.objects.filter(character=keep, publication=ts.publication_id,
@@ -446,12 +504,29 @@ def merge_characters(keep, duplicates):
                     ts.character = keep
                     ts.save()
                 moved['taxon codings'] += 1
+            # --- relationships
+            for rel in list(CharacterRelation.objects.filter(from_character=d)):
+                if rel.to_character_id == keep.pk or CharacterRelation.objects.filter(
+                        from_character=keep, relation_type=rel.relation_type, to_character=rel.to_character).exists():
+                    rel.delete()
+                else:
+                    rel.from_character = keep
+                    rel.save()
+            for rel in list(CharacterRelation.objects.filter(to_character=d)):
+                if rel.from_character_id == keep.pk or CharacterRelation.objects.filter(
+                        from_character=rel.from_character, relation_type=rel.relation_type, to_character=keep).exists():
+                    rel.delete()
+                else:
+                    rel.to_character = keep
+                    rel.save()
             # --- elements and blank fields
             keep.skeletal_elements.add(*d.skeletal_elements.all())
             for field in SCALAR_FIELDS:
                 if not getattr(keep, field) and getattr(d, field):
                     setattr(keep, field, getattr(d, field))
-            note = f"Merged from #{d.pk} '{d.character}'."
+            note = f"Merged from #{d.pk} '{d.character}'" + (' (variant states)' if variant else '') + '.'
+            if variant and dup_states and not links:  # no source to keep them under: record them in the note
+                note += ' Its states were: ' + state_summary(dup_states) + '.'
             keep.notes = f"{keep.notes}\n{note}" if keep.notes else note
             keep.save()
             # --- the duplicate becomes a synonym; synonyms of the duplicate now point to keep
