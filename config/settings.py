@@ -21,15 +21,63 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/4.2/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ.get(
-    'DJANGO_SECRET_KEY',
-    'django-insecure-local-development-only',  # set DJANGO_SECRET_KEY in production
-)
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
 
-ALLOWED_HOSTS = []
+def env_bool(name, default):
+    value = os.environ.get(name)
+    return default if value is None else value.strip().lower() in ('1', 'true', 'yes', 'on')
+
+
+def env_list(name, default=''):
+    return [v.strip() for v in os.environ.get(name, default).split(',') if v.strip()]
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Development vs. production
+#   On your Mac nothing needs setting: DEBUG is on and a development key is used.
+#   On a server set at least DJANGO_DEBUG=false, DJANGO_SECRET_KEY and DJANGO_ALLOWED_HOSTS
+#   (see .env.example). The site refuses to start in production without a real secret key.
+# ---------------------------------------------------------------------------------------------------------------
+DEBUG = env_bool('DJANGO_DEBUG', True)
+
+SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', '')
+if not SECRET_KEY:
+    if not DEBUG:
+        from django.core.exceptions import ImproperlyConfigured
+        raise ImproperlyConfigured('Set DJANGO_SECRET_KEY when DJANGO_DEBUG is false.')
+    SECRET_KEY = 'django-insecure-local-development-only'
+
+ALLOWED_HOSTS = env_list('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1' if DEBUG else '')
+CSRF_TRUSTED_ORIGINS = env_list('DJANGO_CSRF_TRUSTED_ORIGINS')
+
+# The curator admin. Give it a less guessable address in production, or switch it off on the public server
+# and do your curation on a separate (private) copy.
+ADMIN_ENABLED = env_bool('DJANGO_ADMIN_ENABLED', True)
+ADMIN_URL = os.environ.get('DJANGO_ADMIN_URL', 'admin/').strip('/') + '/'
+
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    SECURE_SSL_REDIRECT = env_bool('DJANGO_SECURE_SSL_REDIRECT', True)
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = int(os.environ.get('DJANGO_HSTS_SECONDS', '3600'))
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    SECURE_REFERRER_POLICY = 'same-origin'
+    X_FRAME_OPTIONS = 'DENY'
+
+# ---------------------------------------------------------------------------------------------------------------
+# About this release (shown in the site footer, the About page and the data downloads)
+# ---------------------------------------------------------------------------------------------------------------
+HOMINDEX_VERSION = os.environ.get('HOMINDEX_VERSION', '0.9.0')
+HOMINDEX_RELEASE_DATE = os.environ.get('HOMINDEX_RELEASE_DATE', '')        # e.g. 2027-03-01
+HOMINDEX_DOI = os.environ.get('HOMINDEX_DOI', '')                          # Zenodo DOI once released
+HOMINDEX_AUTHORS = 'Johnson, J.'
+HOMINDEX_REPO_URL = 'https://github.com/jyhrehjohnson/hominindex'
+HOMINDEX_ISSUES_URL = os.environ.get('HOMINDEX_ISSUES_URL', HOMINDEX_REPO_URL + '/issues')
+HOMINDEX_CONTACT_EMAIL = os.environ.get('HOMINDEX_CONTACT_EMAIL', '')
+HOMINDEX_DATA_LICENSE = 'CC BY 4.0'
+HOMINDEX_DATA_LICENSE_URL = 'https://creativecommons.org/licenses/by/4.0/'
+CROSSREF_MAILTO = os.environ.get('CROSSREF_MAILTO', HOMINDEX_CONTACT_EMAIL)
 
 
 # Application definition
@@ -55,6 +103,9 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
+if not DEBUG:
+    MIDDLEWARE.insert(1, 'whitenoise.middleware.WhiteNoiseMiddleware')  # serves the CSS/JS in production
+
 ROOT_URLCONF = 'config.urls'
 
 TEMPLATES = [
@@ -69,6 +120,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'hominindex.context_processors.site',
             ],
         },
     },
@@ -127,6 +179,19 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/4.2/howto/static-files/
 
 STATIC_URL = 'static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'  # python manage.py collectstatic puts files here for the server
+STORAGES = {
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage' if not DEBUG
+                    else 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+}
+
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'handlers': {'console': {'class': 'logging.StreamHandler'}},
+    'root': {'handlers': ['console'], 'level': 'WARNING'},
+}
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/4.2/ref/settings/#default-auto-field

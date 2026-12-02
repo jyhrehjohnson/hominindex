@@ -8,8 +8,10 @@ from django.contrib import admin
 from .models import (Character, CharacterState, Fossil, FossilCharacterState,
                      SkeletalElement, Publication, CharacterPublication, TaxonCharacterState,
                      ANALYSIS_METHOD_CHOICES, Taxon, TaxonAlias)
-from .automation import (apply_crossref, parse_state_text, resolve_taxon, similar_characters, sync_elements,
-                         taxon_index, text_matches_states)
+from .automation import (apply_crossref, merge_characters, merge_conflicts, parse_state_text, resolve_taxon,
+                         similar_characters, sync_elements, taxon_index, text_matches_states)
+from django.db.models import Count as _Count
+from django.template.response import TemplateResponse
 from import_export.admin import ImportExportModelAdmin
 from import_export import resources, fields, widgets
 from django.urls import include, path
@@ -251,26 +253,75 @@ class CharacterPublicationAdmin(ImportExportModelAdmin, admin.ModelAdmin):
 admin.site.register(CharacterPublication, CharacterPublicationAdmin)
 
 
+class SynonymFilter(admin.SimpleListFilter):
+    title = 'status'
+    parameter_name = 'status'
+
+    def lookups(self, request, model_admin):
+        return [('accepted', 'Accepted characters'), ('synonym', 'Synonyms (merged duplicates)')]
+
+    def queryset(self, request, queryset):
+        if self.value() == 'accepted':
+            return queryset.filter(synonym_of__isnull=True)
+        if self.value() == 'synonym':
+            return queryset.filter(synonym_of__isnull=False)
+        return queryset
+
+
 class CharacterAdmin(ImportExportModelAdmin, admin.ModelAdmin):
     resource_class = CharacterResource
     fieldsets = [  # create the field sets for user input
         ('Character Information',
          {'fields': ['character', 'skeletal_element', 'skeletal_elements', 'anatomical_region', 'character_type', 'multistate_type',
                      'character_designation','character_significance', 'uberon_ID', 'description', 'number_of_states',
-                     'state_code', 'taxa_found', 'notes' ]}
+                     'state_code', 'taxa_found', 'notes', 'synonym_of' ]}
          ),
     ]
+    autocomplete_fields = ['synonym_of']
 
     #readonly_fields = ('default_image',)
     list_display = [  # create the list display
         'character', 'skeletal_element', 'display_anatomical_region', 'display_character_type', 'display_multistate_type', 'display_character_designation',
-        'display_character_significance', 'uberon_ID', 'state_code']
-    list_filter = ['anatomical_region','character_type', 'character_designation', 'character_significance']  # set what can be filtered
+        'display_character_significance', 'uberon_ID', 'state_code', 'synonym_display']
+    list_filter = [SynonymFilter, 'anatomical_region','character_type', 'character_designation', 'character_significance']  # set what can be filtered
     search_fields = ['character', 'anatomical_region', 'character_type','character_designation']  # set what can be searched
 
     filter_horizontal = ['skeletal_elements']
     inlines = [CharacterStateInline, CharacterPublicationInline]
-    actions = ['create_states_from_text', 'link_elements_from_text']
+    actions = ['merge_characters', 'create_states_from_text', 'link_elements_from_text']
+
+    @admin.action(description='Merge selected characters (duplicates) into one')
+    def merge_characters(self, request, queryset):
+        chars = list(queryset.annotate(
+            n_states=_Count('states', distinct=True), n_sources=_Count('character_publications', distinct=True),
+            n_taxon=_Count('taxon_scores', distinct=True),
+            n_scores=_Count('states__fossil_character_states', distinct=True)).order_by('pk'))
+        if len(chars) < 2:
+            self.message_user(request, "Select at least two characters to merge.", messages.WARNING)
+            return None
+        keep_pk = request.POST.get('keep')
+        keep = next((c for c in chars if str(c.pk) == keep_pk), None)
+        if keep is None:  # default: the one with the most attached data
+            keep = max(chars, key=lambda c: (c.n_sources + c.n_taxon + c.n_scores, c.n_states, -c.pk))
+        others = [c for c in chars if c.pk != keep.pk]
+        problems = merge_conflicts(keep, others)
+        if 'apply' in request.POST and not problems:
+            try:
+                for line in merge_characters(keep, others):
+                    self.message_user(request, "Merged " + line)
+            except ValueError as e:
+                self.message_user(request, str(e), messages.ERROR)
+            return None
+        return TemplateResponse(request, 'admin/hominindex/character/merge.html', {
+            **self.admin_site.each_context(request), 'characters': chars, 'keep_pk': keep.pk,
+            'problems': problems, 'opts': self.model._meta})
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related('synonym_of')
+
+    @admin.display(description='Synonym of', ordering='synonym_of__character')
+    def synonym_display(self, obj):
+        return obj.synonym_of or ''
 
     def get_readonly_fields(self, request, obj=None):
         # Once states are entered, these two are kept up to date from them automatically.
@@ -571,205 +622,6 @@ class FossilCharacterStateAdmin(ImportExportModelAdmin, admin.ModelAdmin):
 
 
 admin.site.register(FossilCharacterState, FossilCharacterStateAdmin)
-
-
-# Home page view
-def home(request):
-    """Public home page with overview statistics"""
-    context = {
-        'total_characters': Character.objects.count(),
-        'total_fossils': Fossil.objects.count(),
-        'total_states': CharacterState.objects.count(),
-        'taxa_list': Fossil.objects.values_list('taxon', flat=True).distinct().exclude(taxon=''),
-    }
-    return render(request, 'hominindex/home.html', context)
-
-
-# Character views
-class CharacterListView(generic.ListView):
-    """List all characters with filtering options"""
-    model = Character
-    template_name = 'hominindex/character_list.html'
-    context_object_name = 'characters'
-    paginate_by = 20
-    
-    def get_queryset(self):
-        queryset = Character.objects.all().prefetch_related('states')
-        
-        # Filter by anatomical region
-        region = self.request.GET.get('region')
-        if region:
-            queryset = queryset.filter(anatomical_region=region)
-        
-        # Filter by character type
-        char_type = self.request.GET.get('type')
-        if char_type:
-            queryset = queryset.filter(character_type=char_type)
-        
-        # Search by character name or description
-        search = self.request.GET.get('search')
-        if search:
-            queryset = queryset.filter(
-                Q(character__icontains=search) | 
-                Q(description__icontains=search) |
-                Q(skeletal_element__icontains=search)
-            )
-        
-        return queryset.order_by('character')
-    
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        context['regions'] = dict(Character._meta.get_field('anatomical_region').choices)
-        context['char_types'] = dict(Character._meta.get_field('character_type').choices)
-        context['current_region'] = self.request.GET.get('region', '')
-        context['current_type'] = self.request.GET.get('type', '')
-        context['search_query'] = self.request.GET.get('search', '')
-        return context
-
-
-class CharacterDetailView(generic.DetailView):
-    """Detailed view of a single character"""
-    model = Character
-    template_name = 'hominindex/character_detail.html'
-    context_object_name = 'character'
-    
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        character = self.get_object()
-        
-        # Get all states for this character
-        context['states'] = character.states.all().order_by('state_order', 'state_code')
-        
-        # Get fossils that have any of these states
-        context['fossils'] = Fossil.objects.filter(
-            character_states__character=character
-        ).distinct().select_related().prefetch_related('character_states')
-        
-        return context
-
-
-# Fossil views
-class FossilListView(generic.ListView):
-    """List all fossils with filtering options"""
-    model = Fossil
-    template_name = 'hominindex/fossil_list.html'
-    context_object_name = 'fossils'
-    paginate_by = 20
-    
-    def get_queryset(self):
-        queryset = Fossil.objects.all().prefetch_related('character_states')
-        
-        # Filter by taxon
-        taxon = self.request.GET.get('taxon')
-        if taxon:
-            queryset = queryset.filter(taxon=taxon)
-        
-        # Filter by anatomical region
-        region = self.request.GET.get('region')
-        if region:
-            queryset = queryset.filter(anatomical_region=region)
-        
-        # Filter by element type
-        element = self.request.GET.get('element')
-        if element:
-            queryset = queryset.filter(element_type__icontains=element)
-        
-        # Search by fossil ID or description
-        search = self.request.GET.get('search')
-        if search:
-            queryset = queryset.filter(
-                Q(fossil_id__icontains=search) | 
-                Q(short_description__icontains=search) |
-                Q(element_type__icontains=search)
-            )
-        
-        return queryset.order_by('fossil_id')
-    
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        context['taxa'] = dict(Fossil._meta.get_field('taxon').choices)
-        context['regions'] = dict(Fossil._meta.get_field('anatomical_region').choices)
-        context['current_taxon'] = self.request.GET.get('taxon', '')
-        context['current_region'] = self.request.GET.get('region', '')
-        context['search_query'] = self.request.GET.get('search', '')
-        return context
-
-
-class FossilDetailView(generic.DetailView):
-    """Detailed view of a single fossil"""
-    model = Fossil
-    template_name = 'hominindex/fossil_detail.html'
-    context_object_name = 'fossil'
-    
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        fossil = self.get_object()
-        
-        # Get character state assignments with related data
-        context['character_state_assignments'] = fossil.fossil_character_states.select_related(
-            'character_state__character'
-        ).order_by('character_state__character__character')
-        
-        return context
-
-
-# Browse by taxon
-def browse_by_taxon(request):
-    """View to browse characters organized by taxon"""
-    taxa_data = []
-    
-    # Get all taxa choices
-    taxa_choices = dict(Fossil._meta.get_field('taxon').choices)
-    
-    for taxon_code, taxon_name in taxa_choices.items():
-        fossils = Fossil.objects.filter(taxon=taxon_code).prefetch_related('character_states')
-        if fossils.exists():
-            taxa_data.append({
-                'code': taxon_code,
-                'name': taxon_name,
-                'fossil_count': fossils.count(),
-                'fossils': fossils[:5]  # Show first 5
-            })
-    
-    context = {
-        'taxa_data': taxa_data
-    }
-    return render(request, 'hominindex/browse_by_taxon.html', context)
-
-
-# Search view
-def search(request):
-    """Universal search across characters and fossils"""
-    query = request.GET.get('q', '')
-    
-    context = {
-        'query': query,
-        'characters': [],
-        'fossils': [],
-    }
-    
-    if query:
-        # Search characters
-        context['characters'] = Character.objects.filter(
-            Q(character__icontains=query) |
-            Q(description__icontains=query) |
-            Q(skeletal_element__icontains=query)
-        )[:10]
-        
-        # Search fossils
-        context['fossils'] = Fossil.objects.filter(
-            Q(fossil_id__icontains=query) |
-            Q(short_description__icontains=query) |
-            Q(element_type__icontains=query)
-        )[:10]
-    
-    return render(request, 'hominindex/search.html', context)
-
-
-# Legacy view for items (keep if needed)
-def public_page(request):
-    items = Item.objects.all().order_by('-created_at')
-    return render(request, 'public_page.html', {'items': items})
 
 
 # ---------------------------------------------------------------------------

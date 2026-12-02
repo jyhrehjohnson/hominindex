@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: "If you use HominIndex, please cite it as below, and cite the original publications for the characters and codings you use."
+title: "HominIndex: a database of hominin morphological characters"
+type: dataset
+authors:
+  - family-names: Johnson
+    given-names: Jyhreh
+    affiliation: "Department of Anthropology, The University of Texas at Austin"
+    # orcid: "https://orcid.org/0000-0000-0000-0000"
+version: 0.9.0
+# date-released: 2027-03-01
+# doi: 10.5281/zenodo.0000000
+license: CC-BY-4.0
+repository-code: "https://github.com/jyhrehjohnson/hominindex"
+abstract: >-
+  A reference of hominin morphological characters used in taxonomy and phylogenetics: character definitions,
+  states, the skeletal elements they are scored on, the publications that define and use them, and species- and
+  specimen-level codings from published matrices.
+keywords:
+  - hominin
+  - paleoanthropology
+  - morphological characters
+  - phylogenetics
+  - systematics
+  - character matrix

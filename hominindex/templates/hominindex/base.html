@@ -27,6 +27,8 @@
                 <a href="{% url 'hominindex:fossil_list' %}" {% if current == 'fossil_list' or current == 'fossil_detail' %}aria-current="page"{% endif %}>Fossils</a>
                 <a href="{% url 'hominindex:browse_by_taxon' %}" {% if current == 'browse_by_taxon' %}aria-current="page"{% endif %}>Taxa</a>
                 <a href="{% url 'hominindex:skeleton_explorer' %}" {% if current == 'skeleton_explorer' %}aria-current="page"{% endif %}>Skeleton</a>
+                <a href="{% url 'hominindex:downloads' %}" {% if current == 'downloads' %}aria-current="page"{% endif %}>Data</a>
+                <a href="{% url 'hominindex:about' %}" {% if current == 'about' %}aria-current="page"{% endif %}>About</a>
             </nav>
             <form class="site-search" action="{% url 'hominindex:search' %}" method="get" role="search">
                 <label class="visually-hidden" for="site-q">Search the database</label>
@@ -43,8 +45,13 @@
 
     <footer class="site-footer">
         <div class="site-footer__inner">
-            <span>HominIndex, {% now "Y" %}</span>
-            <span><a href="/admin/">Curator login</a></span>
+            <span>HominIndex v{{ site_version }}{% if site_release_date %} ({{ site_release_date }}){% endif %} · Data <a href="{{ site_data_license_url }}">{{ site_data_license }}</a></span>
+            <span>
+                <a href="{% url 'hominindex:about' %}#cite">How to cite</a> ·
+                <a href="{% url 'hominindex:downloads' %}">Download the data</a>{% if site_issues_url %} ·
+                <a href="{{ site_issues_url }}">Report a problem</a>{% endif %}{% if admin_enabled %} ·
+                <a href="{{ admin_url }}">Curator login</a>{% endif %}
+            </span>
         </div>
     </footer>
     {% block extra_js %}{% endblock %}

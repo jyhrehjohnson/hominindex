@@ -1,5 +1,6 @@
 import re
-from django.shortcuts import render
+from django.conf import settings
+from django.shortcuts import redirect, render
 from django.http import JsonResponse
 from django.views import generic
 from itertools import groupby
@@ -8,11 +9,22 @@ from .models import (Character, CharacterState, Fossil, FossilCharacterState,
                      SkeletalElement, Publication, CharacterPublication, TaxonCharacterState)
 
 
+def issue_link(title, page_url=''):
+    """Link for 'Report a problem': a new GitHub issue (or an email) with the title filled in."""
+    from urllib.parse import quote
+    issues = getattr(settings, 'HOMINDEX_ISSUES_URL', '')
+    if issues:
+        return f"{issues.rstrip('/')}/new?title={quote(title)}&body={quote('Page: ' + page_url + chr(10) * 2)}"
+    email = getattr(settings, 'HOMINDEX_CONTACT_EMAIL', '')
+    return f"mailto:{email}?subject={quote(title)}" if email else ''
+
+
 # Home page view
 def home(request):
     """Public home page with overview statistics"""
-    total_characters = Character.objects.count()
-    by_region = dict(Character.objects.values_list('anatomical_region').annotate(n=Count('id')))
+    accepted = Character.objects.filter(synonym_of__isnull=True)
+    total_characters = accepted.count()
+    by_region = dict(accepted.values_list('anatomical_region').annotate(n=Count('id')))
     region_counts = []
     for code, label in Character._meta.get_field('anatomical_region').choices:
         region_counts.append({'code': code, 'label': label, 'count': by_region.get(code, 0)})
@@ -43,7 +55,7 @@ class CharacterListView(generic.ListView):
     paginate_by = 50
     
     def get_queryset(self):
-        queryset = (Character.objects.all().prefetch_related('skeletal_elements')
+        queryset = (Character.objects.filter(synonym_of__isnull=True).prefetch_related('skeletal_elements')
                     .annotate(state_count=Count('states', distinct=True),
                               source_count=Count('character_publications__publication', distinct=True)))
         
@@ -62,6 +74,7 @@ class CharacterListView(generic.ListView):
         if search:
             queryset = queryset.filter(
                 Q(character__icontains=search) | 
+                Q(synonyms__character__icontains=search) |
                 Q(description__icontains=search) |
                 Q(skeletal_element__icontains=search) |
                 Q(skeletal_elements__name__icontains=search)
@@ -102,10 +115,23 @@ class CharacterDetailView(generic.DetailView):
     model = Character
     template_name = 'hominindex/character_detail.html'
     context_object_name = 'character'
+
+    def get(self, request, *args, **kwargs):
+        # a merged duplicate's page leads to the accepted character
+        obj = self.get_object()
+        if obj.synonym_of_id:
+            accepted = obj.synonym_of
+            while accepted.synonym_of_id:
+                accepted = accepted.synonym_of
+            return redirect('hominindex:character_detail', pk=accepted.pk)
+        return super().get(request, *args, **kwargs)
     
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        character = self.get_object()
+        character = self.object
+        context['synonyms'] = character.synonyms.order_by('character')
+        context['issues_url'] = issue_link(f"Correction: {character.character} (#{character.pk})",
+                                           self.request.build_absolute_uri())
         
         # Get all states for this character
         context['states'] = (character.states.all()
@@ -255,11 +281,12 @@ def search(request):
     
     if query:
         # Search characters
-        context['characters'] = Character.objects.filter(
+        context['characters'] = Character.objects.filter(synonym_of__isnull=True).filter(
             Q(character__icontains=query) |
+            Q(synonyms__character__icontains=query) |
             Q(description__icontains=query) |
             Q(skeletal_element__icontains=query)
-        ).prefetch_related('skeletal_elements').order_by('character')[:25]
+        ).distinct().prefetch_related('skeletal_elements').order_by('character')[:25]
         
         # Search fossils
         context['fossils'] = Fossil.objects.filter(
@@ -290,7 +317,7 @@ def bone_data(request, uberon_id):
     )
     
     # Get characters with this Uberon ID
-    characters = Character.objects.filter(uberon_ID=uberon_id).values(
+    characters = Character.objects.filter(uberon_ID=uberon_id, synonym_of__isnull=True).values(
         'id', 'character', 'skeletal_element', 'anatomical_region', 
         'character_type', 'description'
     )
@@ -473,3 +500,74 @@ class CharacterStateDetailView(generic.DetailView):
                                    .order_by('taxon', 'publication__year'))
         context['elements'] = state.character.skeletal_elements.all()
         return context
+
+
+# ---------------------------------------------------------------------------
+# Data downloads and About page
+# ---------------------------------------------------------------------------
+
+def downloads(request):
+    from . import exports
+    from .models import TaxonCharacterState
+    tables = []
+    for name, (_, desc) in exports.TABLES.items():
+        tables.append({'name': name, 'description': desc})
+    matrices = (Publication.objects.filter(taxon_scores__isnull=False)
+                .annotate(n_codings=Count('taxon_scores'),
+                          n_chars=Count('taxon_scores__character', distinct=True),
+                          n_taxa=Count('taxon_scores__taxon', distinct=True))
+                .order_by('year', 'citation_key'))
+    return render(request, 'hominindex/downloads.html', {
+        'tables': tables, 'matrices': matrices, 'citation': exports.citation_text(),
+        'n_characters': Character.objects.filter(synonym_of__isnull=True).count(),
+    })
+
+
+def _version_slug():
+    return re.sub(r'[^0-9A-Za-z.]+', '-', settings.HOMINDEX_VERSION)
+
+
+def download_table(request, name):
+    from django.http import Http404, HttpResponse
+    from . import exports
+    if name not in exports.TABLES:
+        raise Http404('No such table')
+    text, _ = exports.table_csv(name)
+    response = HttpResponse(text, content_type='text/csv; charset=utf-8')
+    response['Content-Disposition'] = f'attachment; filename="hominindex-{_version_slug()}-{name}.csv"'
+    return response
+
+
+def download_bundle(request):
+    from django.http import HttpResponse
+    from . import exports
+    response = HttpResponse(exports.bundle_zip(), content_type='application/zip')
+    response['Content-Disposition'] = f'attachment; filename="hominindex-{_version_slug()}.zip"'
+    return response
+
+
+def download_matrix(request, citation_key):
+    from django.http import Http404, HttpResponse
+    from django.shortcuts import get_object_or_404
+    from . import exports
+    pub = get_object_or_404(Publication, citation_key=citation_key)
+    text = exports.publication_matrix(pub)
+    if text is None:
+        raise Http404('This publication has no species-level codings')
+    response = HttpResponse(text, content_type='text/plain; charset=utf-8')
+    safe = re.sub(r'[^0-9A-Za-z_-]+', '_', pub.citation_key)
+    response['Content-Disposition'] = f'attachment; filename="{safe}-hominindex-{_version_slug()}.nex"'
+    return response
+
+
+def about(request):
+    from . import exports
+    from .models import SOURCE_ROLE_CHOICES, TAXON_SCORE_STATUS_CHOICES
+    return render(request, 'hominindex/about.html', {
+        'citation': exports.citation_text(),
+        'roles': SOURCE_ROLE_CHOICES,
+        'statuses': TAXON_SCORE_STATUS_CHOICES,
+        'publications': Publication.objects.order_by('year', 'authors'),
+        'n_characters': Character.objects.filter(synonym_of__isnull=True).count(),
+        'n_synonyms': Character.objects.filter(synonym_of__isnull=False).count(),
+    })

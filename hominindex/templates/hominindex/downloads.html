@@ -1,0 +1,71 @@
+{% extends 'hominindex/base.html' %}
+
+{% block title %}Download the data - HominIndex{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <h1>Download the data</h1>
+    <p class="lede">Everything on this site is available as plain CSV tables, and published matrices as NEXUS files
+        for phylogenetic software. Version {{ site_version }}{% if site_release_date %}, released {{ site_release_date }}{% endif %}.</p>
+</div>
+
+<section class="section" aria-labelledby="all-h">
+    <div class="section__head"><h2 id="all-h">Everything in one file</h2></div>
+    <div class="panel panel--pad">
+        <p><a class="btn" href="{% url 'hominindex:download_bundle' %}">Download all tables (.zip)</a></p>
+        <p class="small muted" style="margin-bottom:0">All the tables below plus a README describing each file, for {{ n_characters }} characters.</p>
+    </div>
+</section>
+
+<section class="section" aria-labelledby="tables-h">
+    <div class="section__head"><h2 id="tables-h">Tables</h2><span class="section__count">{{ tables|length }}</span></div>
+    <div class="table-wrap">
+        <table class="data">
+            <thead><tr><th>File</th><th>Contents</th></tr></thead>
+            <tbody>
+            {% for t in tables %}
+                <tr>
+                    <td class="primary"><a href="{% url 'hominindex:download_table' t.name %}">{{ t.name }}.csv</a></td>
+                    <td>{{ t.description }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="section" aria-labelledby="matrices-h">
+    <div class="section__head"><h2 id="matrices-h">Published matrices (NEXUS)</h2><span class="section__count">{{ matrices|length }}</span></div>
+    {% if matrices %}
+    <div class="table-wrap">
+        <table class="data">
+            <thead><tr><th>Source</th><th class="num">Characters</th><th class="num">Taxa</th><th></th></tr></thead>
+            <tbody>
+            {% for pub in matrices %}
+                <tr>
+                    <td class="primary"><a href="{% url 'hominindex:publication_detail' pub.pk %}">{{ pub }}</a></td>
+                    <td class="num">{{ pub.n_chars }}</td>
+                    <td class="num">{{ pub.n_taxa }}</td>
+                    <td><a href="{% url 'hominindex:download_matrix' pub.citation_key %}">{{ pub.citation_key }}.nex</a></td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p class="small muted">Codes are as written in each source. Entries that can't be written as a single NEXUS symbol are given as missing (?).</p>
+    {% else %}
+    <p class="empty">No species-level matrices have been entered yet.</p>
+    {% endif %}
+</section>
+
+<section class="section" aria-labelledby="use-h">
+    <div class="section__head"><h2 id="use-h">Using the data</h2></div>
+    <div class="prose">
+        <p>The data are released under <a href="{{ site_data_license_url }}">{{ site_data_license }}</a>: you may reuse
+            and adapt them for any purpose, with credit. Please cite HominIndex as</p>
+        <p class="small"><code>{{ citation }}</code></p>
+        <p>and cite the original publications for the characters and codings you use; each table lists its sources.
+            See <a href="{% url 'hominindex:about' %}">About</a> for how the data are organised.</p>
+    </div>
+</section>
+{% endblock %}

@@ -15,6 +15,7 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import Counter
 
 from django.conf import settings
 
@@ -342,3 +343,126 @@ def taxon_index():
 def resolve_taxon(raw, index=None):
     index = taxon_index() if index is None else index
     return index.get(taxon_key(raw))
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Merging duplicate characters
+# ---------------------------------------------------------------------------------------------------------------
+
+SCALAR_FIELDS = ['skeletal_element', 'anatomical_region', 'character_type', 'multistate_type', 'character_designation',
+                 'character_significance', 'uberon_ID', 'taxa_found', 'description']
+
+
+def merge_conflicts(keep, duplicates):
+    """Problems that would stop a merge: states with the same code but a different name, and two different
+    codings of the same taxon by the same source. Returns a list of sentences (empty = safe to merge)."""
+    problems = []
+    keep_states = {s.state_code.strip().lower(): s for s in keep.states.all()}
+    keep_codings = {(t.publication_id, t.taxon): t for t in keep.taxon_scores.all()}
+    for d in duplicates:
+        if d.pk == keep.pk:
+            continue
+        for s in d.states.all():
+            k = keep_states.get(s.state_code.strip().lower())
+            if k and _norm_state(k.state_code, k.state_name) != _norm_state(s.state_code, s.state_name):
+                problems.append(f"State {s.state_code} is '{k.state_name}' in '{keep}' but '{s.state_name}' in "
+                                f"'{d}'. Make the states agree (or renumber one) before merging.")
+        for t in d.taxon_scores.select_related('publication'):
+            k = keep_codings.get((t.publication_id, t.taxon))
+            if k and k.raw_code.strip() != t.raw_code.strip():
+                problems.append(f"{t.publication.citation_key} codes {t.taxon} as '{k.raw_code}' for '{keep}' but "
+                                f"'{t.raw_code}' for '{d}'.")
+    return problems
+
+
+def merge_characters(keep, duplicates):
+    """Merge duplicate characters into `keep`. Everything attached to a duplicate is moved to `keep`:
+
+    * states (a state with the same code and name as one of keep's is merged into it, and its specimen
+      scores and taxon codings follow it; other states are moved over)
+    * source links (the duplicate's name is recorded as the source's original wording if that is blank)
+    * species-level codings, skeletal elements, and blank descriptive fields
+    The duplicate is then kept as a synonym of `keep`, so its old name still finds the accepted character.
+    Raises ValueError (and changes nothing) if merge_conflicts() finds a problem.
+    """
+    from django.db import transaction
+    from .models import CharacterPublication, CharacterState, FossilCharacterState, TaxonCharacterState
+
+    duplicates = [d for d in duplicates if d.pk != keep.pk]
+    problems = merge_conflicts(keep, duplicates)
+    if problems:
+        raise ValueError(' '.join(problems))
+    log = []
+    with transaction.atomic():
+        for d in duplicates:
+            moved = Counter()
+            # --- states
+            for s in list(d.states.all()):
+                target = CharacterState.objects.filter(character=keep, state_code__iexact=s.state_code.strip()).first()
+                if target is None:
+                    s.character = keep
+                    s.save()
+                    moved['states moved'] += 1
+                    continue
+                for fs in FossilCharacterState.objects.filter(character_state=s):
+                    if FossilCharacterState.objects.filter(fossil=fs.fossil_id, character_state=target,
+                                                           publication=fs.publication_id).exists():
+                        fs.delete()
+                    else:
+                        fs.character_state = target
+                        fs.save()
+                    moved['specimen scores'] += 1
+                for ts in TaxonCharacterState.objects.filter(states=s):
+                    ts.states.remove(s)
+                    ts.states.add(target)
+                for field in ('state_description', 'notes'):
+                    if not getattr(target, field) and getattr(s, field):
+                        setattr(target, field, getattr(s, field))
+                target.save()
+                s.delete()
+                moved['states merged'] += 1
+            # --- source links
+            for cp in list(CharacterPublication.objects.filter(character=d)):
+                if not cp.original_wording:
+                    cp.original_wording = d.character
+                existing = CharacterPublication.objects.filter(character=keep, publication=cp.publication_id,
+                                                               role=cp.role).first()
+                if existing:
+                    for field in ('character_number', 'original_wording', 'original_states', 'page', 'notes'):
+                        if not getattr(existing, field) and getattr(cp, field):
+                            setattr(existing, field, getattr(cp, field))
+                    existing.save()
+                    cp.delete()
+                else:
+                    cp.character = keep
+                    cp.save()
+                moved['source links'] += 1
+            # --- species-level codings
+            for ts in list(TaxonCharacterState.objects.filter(character=d)):
+                if TaxonCharacterState.objects.filter(character=keep, publication=ts.publication_id,
+                                                      taxon=ts.taxon).exists():
+                    ts.delete()  # same code (merge_conflicts checked)
+                else:
+                    ts.character = keep
+                    ts.save()
+                moved['taxon codings'] += 1
+            # --- elements and blank fields
+            keep.skeletal_elements.add(*d.skeletal_elements.all())
+            for field in SCALAR_FIELDS:
+                if not getattr(keep, field) and getattr(d, field):
+                    setattr(keep, field, getattr(d, field))
+            note = f"Merged from #{d.pk} '{d.character}'."
+            keep.notes = f"{keep.notes}\n{note}" if keep.notes else note
+            keep.save()
+            # --- the duplicate becomes a synonym; synonyms of the duplicate now point to keep
+            type(d).objects.filter(synonym_of=d).update(synonym_of=keep)
+            d.skeletal_elements.clear()
+            d.synonym_of = keep
+            d.notes = f"{d.notes}\nMerged into #{keep.pk} '{keep.character}'." if d.notes else \
+                f"Merged into #{keep.pk} '{keep.character}'."
+            d.save()
+            log.append(f"'{d.character}' -> '{keep.character}': " +
+                       (', '.join(f"{n} {k}" for k, n in moved.items()) or 'nothing attached'))
+        sync_states(keep.pk, update_text=not keep.state_code or
+                    text_matches_states(keep.state_code, keep.states.all()))
+    return log

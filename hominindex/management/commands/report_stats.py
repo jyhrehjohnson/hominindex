@@ -6,7 +6,7 @@ Usage (from the project folder):
   python manage.py report_stats --roles CHAR USE DESC STATE   # count every kind of source link
 
 Files written:
-  summary.csv            totals and headline numbers
+  summary.csv            totals and headline numbers (including the duplication rate from merged synonyms)
   by_region.csv          characters per anatomical region
   by_element.csv         characters per skeletal element (from the linked skeletal elements)
   by_publication.csv     characters per publication, split by anatomical region and by link role
@@ -25,7 +25,7 @@ from datetime import date
 from itertools import combinations
 
 from django.core.management.base import BaseCommand
-from django.db.models import Count
+from django.db.models import Count, Q
 
 from hominindex.models import (ANALYSIS_METHOD_CHOICES, REGIONAL_CHOICES, SOURCE_ROLE_CHOICES, Character,
                                CharacterPublication, CharacterState, Fossil, FossilCharacterState, Publication,
@@ -62,17 +62,20 @@ class Command(BaseCommand):
         self.out = opts['out'] or os.path.join('reports', date.today().isoformat())
         os.makedirs(self.out, exist_ok=True)
 
-        chars = {c.id: c for c in Character.objects.prefetch_related('skeletal_elements')}
+        chars = {c.id: c for c in Character.objects.filter(synonym_of__isnull=True).prefetch_related('skeletal_elements')}
+        n_synonyms = Character.objects.filter(synonym_of__isnull=False).count()
         pubs = {p.id: p for p in Publication.objects.all()}
 
         # character id -> set of publication ids that use it
         uses = defaultdict(set)
         role_counts = defaultdict(Counter)  # pub id -> role -> n characters
-        for cp in CharacterPublication.objects.values('character_id', 'publication_id', 'role'):
+        for cp in CharacterPublication.objects.filter(character__synonym_of__isnull=True).values(
+                'character_id', 'publication_id', 'role'):
             role_counts[cp['publication_id']][cp['role']] += 1
             if cp['role'] in opts['roles']:
                 uses[cp['character_id']].add(cp['publication_id'])
-        for ts in TaxonCharacterState.objects.values('character_id', 'publication_id').distinct():
+        for ts in TaxonCharacterState.objects.filter(character__synonym_of__isnull=True).values(
+                'character_id', 'publication_id').distinct():
             uses[ts['character_id']].add(ts['publication_id'])
 
         used_by = defaultdict(set)  # pub id -> character ids
@@ -110,7 +113,10 @@ class Command(BaseCommand):
         n_multi = sum(1 for c in chars if len(uses.get(c, ())) > 1)
         unrecorded = [p.citation_key for p in pubs.values() if not p.analysis_method]
         summary = [
-            ['Characters', n, ''],
+            ['Characters (accepted)', n, ''],
+            ['Synonyms (duplicate characters merged into another)', n_synonyms, ''],
+            ['Duplication rate: synonyms / all character records', n_synonyms,
+             pct(n_synonyms, n + n_synonyms)],
             ['Character states', CharacterState.objects.count(), ''],
             ['Skeletal elements', SkeletalElement.objects.count(), ''],
             ['Publications', len(pubs), ''],
@@ -136,7 +142,8 @@ class Command(BaseCommand):
 
         # --- by element
         el_rows = []
-        for el in SkeletalElement.objects.annotate(nc=Count('characters')).order_by('-nc', 'name'):
+        for el in SkeletalElement.objects.annotate(
+                nc=Count('characters', filter=Q(characters__synonym_of__isnull=True))).order_by('-nc', 'name'):
             el_rows.append([el.name, REGION.get(el.anatomical_region, ''), el.nc, pct(el.nc, n)])
         no_el = sum(1 for c in chars.values() if not c.skeletal_elements.all())
         el_rows.append(['(no element linked)', '', no_el, pct(no_el, n)])

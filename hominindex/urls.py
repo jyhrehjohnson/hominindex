@@ -33,4 +33,11 @@ urlpatterns = [
 
     path('skeleton/', views.skeleton_view, name='skeleton_explorer'),
     path('api/bone/<str:uberon_id>/', views.bone_data, name='bone_data'),
+
+    # Data downloads and About
+    path('data/', views.downloads, name='downloads'),
+    path('data/hominindex.zip', views.download_bundle, name='download_bundle'),
+    path('data/<slug:name>.csv', views.download_table, name='download_table'),
+    path('data/matrix/<str:citation_key>.nex', views.download_matrix, name='download_matrix'),
+    path('about/', views.about, name='about'),
 ]

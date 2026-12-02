@@ -233,3 +233,9 @@ data.json
 
 # Generated reports (python manage.py report_stats / check_data --csv)
 reports/
+
+# Collected static files (python manage.py collectstatic)
+staticfiles/
+
+# Local test output
+test_output.txt

@@ -36,6 +36,10 @@ class Character(models.Model):
     publications = models.ManyToManyField('Publication', through='CharacterPublication',
                                           related_name='characters', blank=True,
                                           help_text="Publications that define, describe or use this character")
+    synonym_of = models.ForeignKey('self', on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='synonyms', verbose_name='synonym of',
+                                   help_text="Set by 'Merge characters': this name is a duplicate of that character. "
+                                             "Synonyms are hidden from public lists and redirect to the accepted character.")
 
     def __str__(self):
         return self.character
@@ -345,34 +349,3 @@ class TaxonCharacterState(models.Model):
 
     def __str__(self):
         return f"{self.taxon} - {self.character} = {self.raw_code} ({self.publication.citation_key})"
-
-
-class Item(models.Model):
-    title = models.CharField(max_length=200)
-    description = models.TextField()
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    def __str__(self):
-        return self.title
-
-    def before_import_row(self, row, **kwargs):
-        """Debug and validate before import"""
-        fossil_id = row.get('fossil_id', '')
-        anatomical_region = row.get('anatomical_region', '')
-        taxon = row.get('taxon', '')
-        uberon_id = row.get('uberon_ID', '')
-        
-        print(f"Importing {fossil_id}:")
-        print(f"  - anatomical_region = '{anatomical_region}'")
-        print(f"  - taxon = '{taxon}'")
-        print(f"  - uberon_ID = '{uberon_id}'")
-        
-        # Validate anatomical_region
-        valid_region_codes = ['CR', 'DEN', 'CF', 'POST']
-        if anatomical_region and anatomical_region not in valid_region_codes:
-            raise ValueError(f"Invalid anatomical_region '{anatomical_region}' for {fossil_id}. Must be one of: {valid_region_codes}")
-        
-        # Validate taxon - updated to include KP
-        valid_taxa_codes = ['AA', 'ANA', 'PA', 'PB', 'A', 'H', 'HH', 'HE', 'HO', 'HER', 'KP']
-        if taxon and taxon not in valid_taxa_codes:
-            raise ValueError(f"Invalid taxon code '{taxon}' for {fossil_id}. Must be one of: {valid_taxa_codes}")

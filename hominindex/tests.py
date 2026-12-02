@@ -1,0 +1,237 @@
+"""Tests for HominIndex.  Run with:  python manage.py test hominindex
+
+They use a temporary empty database (your data is never touched), so your Postgres user needs permission
+to create databases (it has it by default on a Mac install).
+"""
+import io
+import os
+import tempfile
+import zipfile
+from datetime import date
+
+from django.contrib.auth.models import User
+from django.core.management import call_command
+from django.test import TestCase, override_settings
+from django.urls import reverse
+
+from .automation import (duplicate_reason, merge_characters, parse_state_text, resolve_taxon,
+                         suggest_citation_key, text_matches_states)
+from .management.commands.import_taxon_scores import read_nexus, read_tnt
+from .models import (Character, CharacterPublication, CharacterState, Fossil, FossilCharacterState, Publication,
+                     SkeletalElement, TaxonCharacterState)
+
+
+def make_character(name, states=(('0', 'Absent'), ('1', 'Present')), **kw):
+    c = Character.objects.create(character=name, character_type='D', **kw)
+    for i, (code, label) in enumerate(states):
+        CharacterState.objects.create(character=c, state_code=code, state_name=label, state_order=i)
+    c.refresh_from_db()
+    return c
+
+
+class StateTextTests(TestCase):
+    def test_standard_and_messy_text(self):
+        self.assertEqual(parse_state_text('Tapered (0); Expanded (1)'), [('0', 'Tapered'), ('1', 'Expanded')])
+        self.assertEqual(parse_state_text('Absent (0);\nWhole\nsurface (1)'), [('0', 'Absent'), ('1', 'Whole surface')])
+        self.assertEqual(parse_state_text('Small (); Large ()'), [('0', 'Small'), ('1', 'Large')])
+        self.assertEqual(parse_state_text('Monomorphic; small canines (3); Large (4)'),
+                         [('3', 'Monomorphic; small canines'), ('4', 'Large')])
+        self.assertEqual(parse_state_text('Broad curve (1) Narrow curve (2)'), [('1', 'Broad curve'), ('2', 'Narrow curve')])
+
+    def test_unreadable_text_is_refused(self):
+        self.assertIsNone(parse_state_text('None (0); An interruption groove occurs'))
+        self.assertIsNone(parse_state_text(''))
+        self.assertIsNone(parse_state_text('A (0); B (0)'))
+
+
+class MatchingTests(TestCase):
+    def test_duplicates(self):
+        self.assertTrue(duplicate_reason('Depth of subarcuate fossa', 'Subarcuate fossa depth'))
+        self.assertTrue(duplicate_reason('Sagittal  crest', 'sagittal crest'))
+
+    def test_contrasting_names_are_not_duplicates(self):
+        self.assertIsNone(duplicate_reason('Mandibular P3 shape', 'Mandibular P4 shape'))
+        self.assertIsNone(duplicate_reason('Anterior contour of temporal squama', 'Posterior contour of temporal squama'))
+        self.assertIsNone(duplicate_reason('Premolar crown area', 'Molar crown area'))
+
+    def test_taxa_seeded_and_matched(self):
+        self.assertEqual(resolve_taxon('P_boisei').name, 'Paranthropus boisei')
+        self.assertEqual(resolve_taxon('A. afarensis').name, 'Australopithecus afarensis')
+        self.assertIsNone(resolve_taxon('Unknownus nonexistens'))
+
+    def test_citation_keys(self):
+        self.assertEqual(suggest_citation_key('Strait, D.S., Grine, F.E.', 1997), 'Strait1997')
+        Publication.objects.create(citation_key='Strait1997', authors='Strait, D.S.', year=1997)
+        self.assertEqual(suggest_citation_key('Strait, D.S.', 1997), 'Strait1997a')
+        p = Publication.objects.create(authors='Dembo, M., Matzke, N.J.', year=2015)
+        self.assertEqual(p.citation_key, 'Dembo2015')
+
+
+class SignalTests(TestCase):
+    def test_states_update_count_and_text(self):
+        c = make_character('Sagittal crest')
+        self.assertEqual((c.number_of_states, c.state_code), (2, 'Absent (0); Present (1)'))
+        CharacterState.objects.create(character=c, state_code='2', state_name='Large', state_order=2)
+        c.refresh_from_db()
+        self.assertEqual((c.number_of_states, c.state_code), (3, 'Absent (0); Present (1); Large (2)'))
+
+    def test_disagreeing_text_is_not_overwritten(self):
+        c = make_character('Keel')
+        Character.objects.filter(pk=c.pk).update(state_code='Absent (0); Present (1); Strong (2)')
+        CharacterState.objects.filter(character=c, state_code='1').update(state_name='Absent')  # an error
+        CharacterState.objects.create(character=c, state_code='3', state_name='Other', state_order=3)
+        c.refresh_from_db()
+        self.assertEqual(c.state_code, 'Absent (0); Present (1); Strong (2)')
+        self.assertEqual(c.number_of_states, 3)
+
+    def test_element_text_is_linked(self):
+        SkeletalElement.objects.create(name='Temporal', anatomical_region='CR', uberon_ID='UBERON:0001678')
+        c = Character.objects.create(character='Mastoid size', skeletal_element='temporal')
+        c.refresh_from_db()
+        self.assertEqual(list(c.skeletal_elements.values_list('name', flat=True)), ['Temporal'])
+        self.assertEqual((c.anatomical_region, c.uberon_ID), ('CR', 'UBERON:0001678'))
+
+    def test_taxon_coding_is_matched(self):
+        c = make_character('X')
+        pub = Publication.objects.create(citation_key='S2004', authors='S')
+        t = TaxonCharacterState.objects.create(character=c, publication=pub, taxon='P_boisei', raw_code='1')
+        self.assertEqual(t.taxon_ref.name, 'Paranthropus boisei')
+
+
+class MergeTests(TestCase):
+    def setUp(self):
+        self.pub = Publication.objects.create(citation_key='Strait1997', authors='Strait')
+        self.pub2 = Publication.objects.create(citation_key='Dembo2015', authors='Dembo')
+        self.keep = make_character('Depth of subarcuate fossa', states=(('0', 'Shallow'), ('1', 'Deep')))
+        self.dup = make_character('Subarcuate fossa depth', states=(('0', 'Shallow'), ('1', 'Deep'), ('2', 'Very deep')))
+        CharacterPublication.objects.create(character=self.keep, publication=self.pub, role='CHAR')
+        CharacterPublication.objects.create(character=self.dup, publication=self.pub2, role='CHAR', character_number='12')
+        self.fossil = Fossil.objects.create(fossil_id='KNM-ER 406', anatomical_region='CR')
+        FossilCharacterState.objects.create(fossil=self.fossil, character_state=self.dup.states.get(state_code='1'))
+        TaxonCharacterState.objects.create(character=self.dup, publication=self.pub2, taxon='Pan', raw_code='0')
+
+    def test_merge_moves_everything_and_keeps_synonym(self):
+        merge_characters(self.keep, [self.dup])
+        self.dup.refresh_from_db()
+        self.keep.refresh_from_db()
+        self.assertEqual(self.dup.synonym_of, self.keep)
+        self.assertEqual(sorted(self.keep.states.values_list('state_code', flat=True)), ['0', '1', '2'])
+        self.assertEqual(self.keep.number_of_states, 3)
+        self.assertEqual(self.dup.states.count(), 0)
+        link = self.keep.character_publications.get(publication=self.pub2)
+        self.assertEqual((link.character_number, link.original_wording), ('12', 'Subarcuate fossa depth'))
+        score = FossilCharacterState.objects.get(fossil=self.fossil)
+        self.assertEqual(score.character_state.character, self.keep)
+        self.assertEqual(self.keep.taxon_scores.count(), 1)
+
+    def test_conflicting_states_stop_the_merge(self):
+        CharacterState.objects.filter(character=self.dup, state_code='1').update(state_name='Shallow too')
+        with self.assertRaises(ValueError):
+            merge_characters(self.keep, [self.dup])
+        self.dup.refresh_from_db()
+        self.assertIsNone(self.dup.synonym_of)
+        self.assertEqual(self.dup.states.count(), 3)
+
+
+class MatrixReaderTests(TestCase):
+    def write(self, text, suffix):
+        f = tempfile.NamedTemporaryFile('w', suffix=suffix, delete=False)
+        f.write(text)
+        f.close()
+        self.addCleanup(os.unlink, f.name)
+        return f.name
+
+    def test_nexus_interleaved_with_polymorphism(self):
+        path = self.write("""#NEXUS
+BEGIN CHARACTERS; DIMENSIONS NCHAR=3; FORMAT SYMBOLS="012" MISSING=? GAP=- INTERLEAVE;
+CHARSTATELABELS 1 'Nasal projection' / a b, 2 Orbit_shape / c d, 3 Third / e f;
+MATRIX
+Pan 0(01)
+'A. afarensis' 1?
+Pan 1
+'A. afarensis' -
+;
+END;""", '.nex')
+        chars, taxa = read_nexus(path)
+        self.assertEqual(taxa, ['Pan', 'A. afarensis'])
+        self.assertEqual([c['name'] for c in chars], ['Nasal projection', 'Orbit shape', 'Third'])
+        self.assertEqual(chars[1]['codes'], {'Pan': '(01)', 'A. afarensis': '?'})
+        self.assertEqual(chars[2]['codes'], {'Pan': '1', 'A. afarensis': '-'})
+
+    def test_tnt(self):
+        path = self.write("xread\n'demo'\n2 2\nPan 0[01]\nHomo 1?\n;\ncnames\n{0 Nasal_projection a b ;\n;\n", '.tnt')
+        chars, taxa = read_tnt(path)
+        self.assertEqual(chars[0]['name'], 'Nasal projection')
+        self.assertEqual(chars[1]['codes'], {'Pan': '(01)', 'Homo': '?'})
+
+
+class PublicSiteTests(TestCase):
+    def setUp(self):
+        self.pub = Publication.objects.create(citation_key='Strait1997', authors='Strait, D.S.', year=1997)
+        self.c = make_character('Depth of subarcuate fossa')
+        self.syn = Character.objects.create(character='Subarcuate fossa depth', synonym_of=self.c)
+        CharacterPublication.objects.create(character=self.c, publication=self.pub, role='CHAR', character_number='5')
+        TaxonCharacterState.objects.create(character=self.c, publication=self.pub, taxon='P_boisei', raw_code='0/1',
+                                           status='POLY', character_number='5')
+
+    def test_pages_load(self):
+        for name in ('home', 'character_list', 'about', 'downloads', 'publication_list', 'element_list'):
+            self.assertEqual(self.client.get(reverse(f'hominindex:{name}')).status_code, 200, name)
+        self.assertEqual(self.client.get(reverse('hominindex:character_detail', args=[self.c.pk])).status_code, 200)
+
+    def test_synonyms_hidden_redirected_and_searchable(self):
+        listing = self.client.get(reverse('hominindex:character_list')).content.decode()
+        self.assertNotIn('>Subarcuate fossa depth<', listing)
+        r = self.client.get(reverse('hominindex:character_detail', args=[self.syn.pk]))
+        self.assertRedirects(r, reverse('hominindex:character_detail', args=[self.c.pk]))
+        found = self.client.get(reverse('hominindex:search') + '?q=fossa+depth').context['characters']
+        self.assertEqual(list(found), [self.c])
+
+    def test_downloads(self):
+        r = self.client.get(reverse('hominindex:download_table', args=['characters']))
+        self.assertEqual(r.status_code, 200)
+        text = r.content.decode()
+        self.assertIn('Depth of subarcuate fossa', text)
+        self.assertIn('Subarcuate fossa depth', text)  # listed as "also recorded as"
+        self.assertEqual(self.client.get(reverse('hominindex:download_table', args=['nonsense'])).status_code, 404)
+        z = zipfile.ZipFile(io.BytesIO(self.client.get(reverse('hominindex:download_bundle')).content))
+        self.assertTrue(any(n.endswith('README.txt') for n in z.namelist()))
+        nex = self.client.get(reverse('hominindex:download_matrix', args=['Strait1997'])).content.decode()
+        self.assertIn('#NEXUS', nex)
+        self.assertIn('(01)', nex)
+
+
+class CommandTests(TestCase):
+    def test_commands_run(self):
+        make_character('Sagittal crest')
+        out = io.StringIO()
+        call_command('check_data', stdout=out)
+        call_command('sync_characters', stdout=out)
+        with tempfile.TemporaryDirectory() as d:
+            call_command('report_stats', out=d, stdout=out)
+            self.assertTrue(os.path.exists(os.path.join(d, 'summary.csv')))
+
+
+class AdminTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_superuser('curator', 'c@example.com', 'pw')
+        self.client.force_login(self.user)
+
+    def test_admin_pages_and_merge_confirmation(self):
+        a, b = make_character('Depth of subarcuate fossa'), make_character('Subarcuate fossa depth')
+        for url in ('admin:hominindex_character_changelist', 'admin:hominindex_publication_add',
+                    'admin:hominindex_taxon_changelist', 'admin:hominindex_fossilcharacterstate_add'):
+            self.assertEqual(self.client.get(reverse(url)).status_code, 200, url)
+        r = self.client.post(reverse('admin:hominindex_character_changelist'),
+                             {'action': 'merge_characters', '_selected_action': [a.pk, b.pk]})
+        self.assertContains(r, 'Merge characters')
+        r = self.client.post(reverse('admin:hominindex_character_changelist'),
+                             {'action': 'merge_characters', '_selected_action': [a.pk, b.pk], 'keep': a.pk,
+                              'apply': 'Merge'}, follow=True)
+        b.refresh_from_db()
+        self.assertEqual(b.synonym_of, a)
+
+    def test_scoring_defaults(self):
+        r = self.client.get(reverse('admin:hominindex_fossilcharacterstate_add'))
+        self.assertEqual(r.context['adminform'].form.initial['assigned_by'], 'curator')
+        self.assertEqual(r.context['adminform'].form.initial['assigned_date'], date.today())

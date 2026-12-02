@@ -8,6 +8,7 @@
     <a class="backlink" href="{% url 'hominindex:character_list' %}">All characters</a>
     <h1>{{ character.character }}</h1>
     {% if character.description %}<p class="lede">{{ character.description }}</p>{% endif %}
+    {% if synonyms %}<p class="small muted">Also recorded as: {% for syn in synonyms %}{{ syn.character }}{% if not forloop.last %}; {% endif %}{% endfor %}</p>{% endif %}
 </div>
 
 <div class="detail">
@@ -147,6 +148,7 @@
             {% if character.taxa_found %}<div><dt>Taxa found</dt><dd>{{ character.get_taxa_found_display }}</dd></div>{% endif %}
             <div><dt>Database ID</dt><dd class="num">{{ character.pk }}</dd></div>
         </dl>
+        {% if issues_url %}<p class="small" style="padding: 0 20px 18px; margin: 0;"><a href="{{ issues_url }}">Report a problem with this character</a></p>{% endif %}
     </aside>
 </div>
 {% endblock %}

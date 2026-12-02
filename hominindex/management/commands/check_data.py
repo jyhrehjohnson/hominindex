@@ -50,7 +50,7 @@ class Command(BaseCommand):
             self.issues.append(row)
             checks[(level, check)].append(row)
 
-        chars = list(Character.objects.annotate(
+        chars = list(Character.objects.filter(synonym_of__isnull=True).annotate(
             n_states=Count('states', distinct=True),
             n_pubs=Count('character_publications', distinct=True),
             n_elements=Count('skeletal_elements', distinct=True),
@@ -86,7 +86,7 @@ class Command(BaseCommand):
                 add('INFO', 'UBERON ID is not in the form UBERON:0000000', 'Character', c.id, name, c.uberon_ID)
 
         # state text vs. state records
-        for c in Character.objects.prefetch_related('states'):
+        for c in Character.objects.filter(synonym_of__isnull=True).prefetch_related('states'):
             states = list(c.states.all())
             if not states or not c.state_code:
                 continue
@@ -98,7 +98,7 @@ class Command(BaseCommand):
                     'Character', c.id, c.character, '; '.join(f"{n} ({k})" for k, n in detail))
 
         # ordered multistate characters whose states have no order
-        for c in Character.objects.filter(multistate_type='OM').annotate(
+        for c in Character.objects.filter(multistate_type='OM', synonym_of__isnull=True).annotate(
                 unordered=Count('states', filter=Q(states__state_order__isnull=True) | Q(states__state_order=0)),
                 n=Count('states')).filter(n__gt=2, unordered__gt=1):
             add('WARNING', 'Ordered multistate character has states without a state_order', 'Character', c.id,
@@ -111,6 +111,13 @@ class Command(BaseCommand):
             if why:
                 add('WARNING', 'Possible duplicate characters', 'Character', f"{a.id} & {b.id}",
                     f"{a.character}  |  {b.character}", why)
+
+        # ---------------- synonyms (merged duplicates) should have nothing attached
+        for c in Character.objects.filter(synonym_of__isnull=False).annotate(
+                n=Count('states', distinct=True) + Count('character_publications', distinct=True)
+                + Count('taxon_scores', distinct=True)).filter(n__gt=0):
+            add('ERROR', 'Synonym still has states, sources or codings attached (merge it again)', 'Character',
+                c.id, c.character, f"synonym of #{c.synonym_of_id}")
 
         # ---------------- publications
         for p in Publication.objects.annotate(n=Count('character_publications')).order_by('citation_key'):
