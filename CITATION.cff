@@ -13,7 +13,7 @@ version: 0.9.0
 license: CC-BY-4.0
 repository-code: "https://github.com/jyhrehjohnson/hominindex"
 abstract: >-
-  A reference of hominin morphological characters used in taxonomy and phylogenetics: character definitions,
+  A reference database for morphological characters for hominin systematics (taxonomy & phylogeny). This resource includes character definitions,
   states, the skeletal elements they are scored on, the publications that define and use them, and species- and
   specimen-level codings from published matrices.
 keywords:

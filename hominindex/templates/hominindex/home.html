@@ -5,8 +5,8 @@
 {% block content %}
 <section class="home-hero">
     <div>
-        <h1>Hominin morphological characters, their states and their sources</h1>
-        <p class="lede">A reference of the characters used to describe and classify hominin fossils: how each is defined and scored, which skeletal element it is observed on, which studies used it, and how specimens and species have been coded.</p>
+        <h1>HominIndex: A character database for hominin systematics</h1>
+        <p class="lede">A reference of the characters used to describe and classify hominin fossils. This database records how each character is defined and scored, which skeletal element it is observed on, which studies used it, and how specimens and species have been coded.</p>
         <form class="home-search" action="{% url 'hominindex:search' %}" method="get" role="search">
             <label class="visually-hidden" for="home-q">Search the database</label>
             <input type="search" id="home-q" name="q" placeholder="A character, specimen, element or author">
@@ -15,7 +15,7 @@
     </div>
 
     <div class="panel panel--pad">
-        <h2 class="panel-title">Characters by anatomical region</h2>
+        <h2 class="panel-title">Characters by Anatomical Region</h2>
         <div class="regionbar" role="img" aria-label="Share of characters in each anatomical region">
             {% for r in region_counts %}{% if r.count %}<a data-region="{{ r.code }}" href="{% url 'hominindex:character_list' %}?region={{ r.code }}" style="width: {{ r.share }}%;" title="{{ r.label }}: {{ r.count }}"></a>{% endif %}{% endfor %}
         </div>
