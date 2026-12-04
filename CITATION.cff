@@ -1,12 +1,12 @@
 cff-version: 1.2.0
 message: "If you use HominIndex, please cite it as below, and cite the original publications for the characters and codings you use."
-title: "HominIndex: a database of hominin morphological characters"
+title: "HominIndex: a character database for hominin systematics"
 type: dataset
 authors:
   - family-names: Johnson
     given-names: Jyhreh
     affiliation: "Department of Anthropology, The University of Texas at Austin"
-    # orcid: "https://orcid.org/0000-0000-0000-0000"
+    orcid: "https://orcid.org/0000-0003-4901-7324"
 version: 0.9.0
 # date-released: 2027-03-01
 # doi: 10.5281/zenodo.0000000

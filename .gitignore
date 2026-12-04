@@ -239,3 +239,6 @@ staticfiles/
 
 # Local test output
 test_output.txt
+
+# Data dumps for collaborators
+exports/
