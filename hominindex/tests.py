@@ -11,7 +11,7 @@ import warnings
 import zipfile
 from datetime import date
 
-from django.contrib.auth.models import User
+from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.conf import settings
@@ -219,7 +219,7 @@ class CommandTests(TestCase):
 
 class AdminTests(TestCase):
     def setUp(self):
-        self.user = User.objects.create_superuser('curator', 'c@example.com', 'pw')
+        self.user = get_user_model().objects.create_superuser('curator', 'c@example.com', 'pw')
         self.client.force_login(self.user)
 
     def test_admin_pages_and_merge_confirmation(self):
