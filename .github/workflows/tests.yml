@@ -39,3 +39,21 @@ jobs:
           DJANGO_SECRET_KEY: ci-only-not-secret
           DJANGO_ALLOWED_HOSTS: example.org
         run: python manage.py check --deploy --fail-level ERROR
+
+  package:
+    # The installable app (pyproject.toml) that other Django projects use: build it, install it into a fresh
+    # environment, and check that templates, static files, migrations and commands came with it.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install build
+      - run: python -m build
+      - name: Install the wheel in a fresh environment and check it
+        run: |
+          python -m venv /tmp/fresh
+          /tmp/fresh/bin/pip install dist/*.whl
+          cp .github/scripts/check_installed_package.py /tmp/
+          cd /tmp && /tmp/fresh/bin/python -I check_installed_package.py

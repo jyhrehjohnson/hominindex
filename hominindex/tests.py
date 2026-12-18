@@ -7,14 +7,18 @@ import csv
 import io
 import os
 import tempfile
+import warnings
 import zipfile
 from datetime import date
 
-from django.contrib.auth.models import User
+from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.test import TestCase, override_settings
-from django.urls import reverse
+from django.conf import settings
+from django.contrib import admin
+from django.urls import include, path, reverse
 
+from .conf import app_settings
 from .automation import (duplicate_reason, merge_characters, parse_state_text, resolve_taxon,
                          suggest_citation_key, text_matches_states)
 from .management.commands.import_taxon_scores import read_nexus, read_tnt
@@ -215,7 +219,7 @@ class CommandTests(TestCase):
 
 class AdminTests(TestCase):
     def setUp(self):
-        self.user = User.objects.create_superuser('curator', 'c@example.com', 'pw')
+        self.user = get_user_model().objects.create_superuser('curator', 'c@example.com', 'pw')
         self.client.force_login(self.user)
 
     def test_admin_pages_and_merge_confirmation(self):
@@ -351,3 +355,54 @@ class HistoryTests(TestCase):
         self.assertIn('Original definition', page)
         for name in ('source_states', 'character_relations', 'duplicate_decisions', 'character_sources'):
             self.assertEqual(self.client.get(reverse('hominindex:download_table', args=[name])).status_code, 200)
+
+
+class PrefixedURLs:
+    """A host project that mounts HominIndex under /hominindex/ (as Paleo Core does) and its admin elsewhere."""
+    urlpatterns = [
+        path('hominindex/', include('hominindex.urls')),
+        path('staff/', admin.site.urls),
+    ]
+
+
+@override_settings(ROOT_URLCONF=PrefixedURLs)
+class MountedUnderPrefixTests(TestCase):
+    def test_pages_links_and_bone_data_under_the_prefix(self):
+        c = make_character('Mastoid process size', uberon_ID='UBERON:0000929')
+        self.assertEqual(reverse('hominindex:home'), '/hominindex/')
+        for name in ('home', 'character_list', 'state_list', 'fossil_list', 'element_list', 'publication_list',
+                     'browse_by_taxon', 'search', 'skeleton_explorer', 'downloads', 'about'):
+            r = self.client.get(reverse(f'hominindex:{name}'))
+            self.assertEqual(r.status_code, 200, name)
+            self.assertTrue(r.request['PATH_INFO'].startswith('/hominindex/'), name)
+        r = self.client.get('/hominindex/characters/%d/' % c.pk)
+        self.assertEqual(r.status_code, 200)
+        page = r.content.decode()
+        self.assertIn('href="/hominindex/about/#cite"', page)
+        self.assertIn('href="/staff/">Curator login', page)  # the admin wherever the project mounts it
+
+        explorer = self.client.get('/hominindex/skeleton/').content.decode()
+        self.assertIn('data-bone-url="/hominindex/api/bone/UBERON_ID/"', explorer)
+        self.assertNotIn("fetch('/api/", explorer)
+        data = self.client.get('/hominindex/api/bone/UBERON:0000929/').json()
+        self.assertEqual([x['character'] for x in data['characters']], ['Mastoid process size'])
+        self.assertEqual(self.client.get('/api/bone/UBERON:0000929/').status_code, 404)
+
+
+class AppSettingsTests(TestCase):
+    def test_defaults_new_names_and_old_names(self):
+        with self.settings():
+            del settings.HOMININDEX_VERSION, settings.HOMININDEX_DOI  # as in a project that sets nothing
+            self.assertEqual(app_settings.VERSION, '0.9.0')  # defaults: nothing needs setting
+            self.assertEqual(app_settings.DOI, '')
+            with override_settings(HOMININDEX_VERSION='2.0.0'):
+                self.assertEqual(app_settings.VERSION, '2.0.0')
+                about = self.client.get(reverse('hominindex:about')).content.decode()
+                self.assertIn('HominIndex v2.0.0', about)  # footer
+                self.assertIn('<dd>2.0.0</dd>', about)  # the About page's own block
+            with override_settings(HOMINDEX_VERSION='1.5.0'), warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter('always')
+                self.assertEqual(app_settings.VERSION, '1.5.0')  # the old name still works, with a warning
+            self.assertTrue(any(issubclass(w.category, DeprecationWarning) for w in caught))
+        with self.assertRaises(AttributeError):
+            app_settings.NO_SUCH_SETTING

@@ -1,5 +1,5 @@
 import re
-from django.conf import settings
+from .conf import app_settings
 from django.shortcuts import redirect, render
 from django.http import JsonResponse
 from django.views import generic
@@ -12,10 +12,10 @@ from .models import (Character, CharacterState, Fossil, FossilCharacterState,
 def issue_link(title, page_url=''):
     """Link for 'Report a problem': a new GitHub issue (or an email) with the title filled in."""
     from urllib.parse import quote
-    issues = getattr(settings, 'HOMINDEX_ISSUES_URL', '')
+    issues = app_settings.ISSUES_URL
     if issues:
         return f"{issues.rstrip('/')}/new?title={quote(title)}&body={quote('Page: ' + page_url + chr(10) * 2)}"
-    email = getattr(settings, 'HOMINDEX_CONTACT_EMAIL', '')
+    email = app_settings.CONTACT_EMAIL
     return f"mailto:{email}?subject={quote(title)}" if email else ''
 
 
@@ -541,7 +541,7 @@ def downloads(request):
 
 
 def _version_slug():
-    return re.sub(r'[^0-9A-Za-z.]+', '-', settings.HOMINDEX_VERSION)
+    return re.sub(r'[^0-9A-Za-z.]+', '-', app_settings.VERSION)
 
 
 def download_table(request, name):

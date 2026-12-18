@@ -8,7 +8,7 @@
     <p class="lede">Select a bone to list the characters and fossil specimens recorded for it, matched by UBERON anatomy term.</p>
 </div>
 
-<div class="explorer">
+<div class="explorer" data-bone-url="{% url 'hominindex:bone_data' 'UBERON_ID' %}">
     <div class="panel panel--pad">
         <svg viewBox="40 -10 220 565" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="Human skeleton. Each bone is a button.">
             <ellipse class="bone" data-uberon="UBERON:0000929" data-name="Cranium" cx="150" cy="40" rx="35" ry="45" fill="#e8e8e8" stroke="#333" stroke-width="2"/>
@@ -90,6 +90,8 @@
         result.innerHTML = h + '</section>';
     }
 
+    var boneUrl = document.querySelector('.explorer').getAttribute('data-bone-url');
+
     document.querySelectorAll('.explorer .bone').forEach(function (bone) {
         bone.setAttribute('tabindex', '0');
         bone.setAttribute('role', 'button');
@@ -100,7 +102,7 @@
             bone.classList.add('selected');
             selected = bone;
             result.innerHTML = '<p class="empty">Loading ' + esc(name) + '…</p>';
-            fetch('/api/bone/' + encodeURIComponent(bone.getAttribute('data-uberon')) + '/')
+            fetch(boneUrl.replace('UBERON_ID', encodeURIComponent(bone.getAttribute('data-uberon'))))
                 .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
                 .then(function (d) { show(d, name); })
                 .catch(function () { result.innerHTML = '<p class="empty">Could not load ' + esc(name) + '. Check that the site is running, then select the bone again.</p>'; });
