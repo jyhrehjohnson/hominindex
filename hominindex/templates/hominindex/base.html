@@ -1,4 +1,4 @@
-{% load static %}<!DOCTYPE html>
+{% load static hominindex_tags %}{% hominindex_site as hominindex %}<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -45,12 +45,12 @@
 
     <footer class="site-footer">
         <div class="site-footer__inner">
-            <span>HominIndex v{{ site_version }}{% if site_release_date %} ({{ site_release_date }}){% endif %} · Data <a href="{{ site_data_license_url }}">{{ site_data_license }}</a></span>
+            <span>HominIndex v{{ hominindex.version }}{% if hominindex.release_date %} ({{ hominindex.release_date }}){% endif %} · Data <a href="{{ hominindex.data_license_url }}">{{ hominindex.data_license }}</a></span>
             <span>
                 <a href="{% url 'hominindex:about' %}#cite">How to cite</a> ·
-                <a href="{% url 'hominindex:downloads' %}">Download the data</a>{% if site_issues_url %} ·
-                <a href="{{ site_issues_url }}">Report a problem</a>{% endif %}{% if admin_enabled %} ·
-                <a href="{{ admin_url }}">Curator login</a>{% endif %}
+                <a href="{% url 'hominindex:downloads' %}">Download the data</a>{% if hominindex.issues_url %} ·
+                <a href="{{ hominindex.issues_url }}">Report a problem</a>{% endif %}{% if hominindex.admin_url %} ·
+                <a href="{{ hominindex.admin_url }}">Curator login</a>{% endif %}
             </span>
         </div>
     </footer>

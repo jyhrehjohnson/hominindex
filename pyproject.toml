@@ -1,0 +1,35 @@
+# Packaging for installing HominIndex as an app in another Django project (pip install hominindex).
+# The standalone site (config/, manage.py) doesn't use this: it installs from requirements.txt as before.
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hominindex"
+version = "0.1.0"
+description = "HominIndex: a database of hominin morphological characters, as a reusable Django app"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Jyhreh Johnson" }]
+requires-python = ">=3.12"
+dependencies = [
+    "Django>=5.2,<6",
+    "django-import-export>=4.3,<5",  # the admin's import/export buttons
+]
+classifiers = [
+    "Framework :: Django",
+    "Framework :: Django :: 5.2",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+]
+
+[project.urls]
+Homepage = "https://github.com/jyhrehjohnson/hominindex"
+Issues = "https://github.com/jyhrehjohnson/hominindex/issues"
+
+[tool.setuptools.packages.find]
+include = ["hominindex*"]
+
+[tool.setuptools.package-data]
+hominindex = ["templates/**/*.html", "static/**/*"]
