@@ -15,12 +15,6 @@ from django.db.models import Count as _Count
 from django.template.response import TemplateResponse
 from import_export.admin import ImportExportModelAdmin
 from import_export import resources, fields, widgets
-from django.urls import include, path
-from django.contrib import admin
-from django.conf.urls.static import static
-from django.conf import settings
-from django.views import generic
-from django.db.models import Q
 
 
 #  set the header of the admin page

@@ -9,7 +9,7 @@ import re
 import zipfile
 from datetime import date
 
-from django.conf import settings
+from .conf import app_settings
 from django.db.models import Prefetch
 
 from .models import (Character, CharacterPublication, CharacterRelation, CharacterState, DuplicateDecision, Fossil,
@@ -173,24 +173,24 @@ def table_csv(name):
 
 
 def citation_text():
-    year = (settings.HOMINDEX_RELEASE_DATE or str(date.today().year))[:4]
-    doi = f" https://doi.org/{settings.HOMINDEX_DOI}" if settings.HOMINDEX_DOI else ''
-    return (f"{settings.HOMINDEX_AUTHORS} ({year}). HominIndex: a database of hominin morphological characters "
-            f"(version {settings.HOMINDEX_VERSION}).{doi or ' ' + settings.HOMINDEX_REPO_URL}")
+    year = (app_settings.RELEASE_DATE or str(date.today().year))[:4]
+    doi = f" https://doi.org/{app_settings.DOI}" if app_settings.DOI else ''
+    return (f"{app_settings.AUTHORS} ({year}). HominIndex: a database of hominin morphological characters "
+            f"(version {app_settings.VERSION}).{doi or ' ' + app_settings.REPO_URL}")
 
 
 def readme_text(counts):
     lines = [
-        f"HominIndex data, version {settings.HOMINDEX_VERSION}"
-        + (f" ({settings.HOMINDEX_RELEASE_DATE})" if settings.HOMINDEX_RELEASE_DATE else ''),
+        f"HominIndex data, version {app_settings.VERSION}"
+        + (f" ({app_settings.RELEASE_DATE})" if app_settings.RELEASE_DATE else ''),
         f"Exported {date.today().isoformat()}",
         '',
         'Please cite as:',
         '  ' + citation_text(),
         'and cite the original publications for any characters or codings you use (publications.csv).',
         '',
-        f"License: {settings.HOMINDEX_DATA_LICENSE} ({settings.HOMINDEX_DATA_LICENSE_URL})",
-        f"Report problems: {settings.HOMINDEX_ISSUES_URL or settings.HOMINDEX_CONTACT_EMAIL}",
+        f"License: {app_settings.DATA_LICENSE} ({app_settings.DATA_LICENSE_URL})",
+        f"Report problems: {app_settings.ISSUES_URL or app_settings.CONTACT_EMAIL}",
         '',
         'Files (UTF-8 CSV, one header row):',
     ]
@@ -205,7 +205,7 @@ def readme_text(counts):
 def bundle_zip():
     buf = io.BytesIO()
     counts = {}
-    folder = f"hominindex-{settings.HOMINDEX_VERSION}"
+    folder = f"hominindex-{app_settings.VERSION}"
     with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
         for name in TABLES:
             text, n = table_csv(name)
@@ -258,8 +258,8 @@ def publication_matrix(pub):
     lines = [
         '#NEXUS',
         f"[ Species-level codings from {pub} ({pub.citation_key}), as recorded in HominIndex",
-        f"  version {settings.HOMINDEX_VERSION}, exported {date.today().isoformat()}. "
-        f"Data license: {settings.HOMINDEX_DATA_LICENSE}.",
+        f"  version {app_settings.VERSION}, exported {date.today().isoformat()}. "
+        f"Data license: {app_settings.DATA_LICENSE}.",
         f"  Cite: {citation_text()}",
         f"  and the original source. Codes are as written in the source; uncodable entries are '?'. ]",
         '',

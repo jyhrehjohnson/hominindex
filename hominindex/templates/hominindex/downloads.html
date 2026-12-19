@@ -6,7 +6,7 @@
 <div class="page-head">
     <h1>Download the data</h1>
     <p class="lede">Everything on this site is available as plain CSV tables, and published matrices as NEXUS files
-        for phylogenetic software. Version {{ site_version }}{% if site_release_date %}, released {{ site_release_date }}{% endif %}.</p>
+        for phylogenetic software. Version {{ hominindex.version }}{% if hominindex.release_date %}, released {{ hominindex.release_date }}{% endif %}.</p>
 </div>
 
 <section class="section" aria-labelledby="all-h">
@@ -61,7 +61,7 @@
 <section class="section" aria-labelledby="use-h">
     <div class="section__head"><h2 id="use-h">Using the data</h2></div>
     <div class="prose">
-        <p>The data are released under <a href="{{ site_data_license_url }}">{{ site_data_license }}</a>: you may reuse
+        <p>The data are released under <a href="{{ hominindex.data_license_url }}">{{ hominindex.data_license }}</a>: you may reuse
             and adapt them for any purpose, with credit. Please cite HominIndex as</p>
         <p class="small"><code>{{ citation }}</code></p>
         <p>and cite the original publications for the characters and codings you use; each table lists its sources.

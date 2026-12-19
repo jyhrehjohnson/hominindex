@@ -30,13 +30,14 @@ text (Characters); re-match taxa (Taxon codings).
 
 ## Publishing
 
-- **Data downloads** are at `/data/`: every table as CSV, a zip of everything with a README, and a NEXUS file for
-  each publication's species-level codings. Each file records the version it came from.
+<!-- - **Data downloads** are at `/data/`: every table as CSV, a zip of everything with a README, and a NEXUS file for
+  each publication's species-level codings. Each file records the version it came from.-->
 - **About and How to cite** are at `/about/`. Release details (version, date, DOI, contact) are set in
-  `config/settings.py` or through environment variables (see `.env.example`).
-- **Duplicate characters:** in the admin, select the duplicates, choose *Merge selected characters*, pick the one
+  `config/settings.py` as `HOMININDEX_*` settings, or through environment variables (see `.env.example`).
+  Each has a default in `hominindex/conf.py`. The old `HOMINDEX_*` names still work but are deprecated.
+<!-- - **Duplicate characters:** in the admin, select the duplicates, choose *Merge selected characters*, pick the one
   to keep. The others become synonyms: hidden from lists, their pages redirect, and searching their names still
-  finds the merged character. `report_stats` reports the duplication rate from these.
+  finds the merged character. `report_stats` reports the duplication rate from these. -->
 - **Licenses:** code under MIT (`LICENSE`), data under CC BY 4.0 (`DATA_LICENSE.md`). Citation details are in
   `CITATION.cff`; add your ORCID there.
 
@@ -69,3 +70,53 @@ The full protocol (outcomes, naming rules, review) is in the project's protocol 
 
 In the admin: *Merge selected characters* (tick *Variant states* for VARIANT); each source link has a version type,
 a "taken from" source and its source states; *Duplicate decisions* has Confirm / Dispute actions for the second reviewer.
+
+## Installing in another Django project
+
+HominIndex is also a Django app that other sites can install; Paleo Core mounts it at
+`paleocore.org/hominindex/`. The standalone site above is unchanged by this.
+
+1. Install a released version (Python 3.12+, Django 5.2), pinned to a tag:
+
+       pip install "hominindex @ git+https://github.com/jyhrehjohnson/hominindex@v0.1.0"
+
+   This brings Django and django-import-export; the database driver is the project's choice.
+
+2. Add the app, and django-import-export for the admin's import/export buttons, to `INSTALLED_APPS`:
+
+       INSTALLED_APPS = [
+           ...
+           'import_export',
+           'hominindex.apps.HominindexConfig',
+       ]
+
+3. Mount its URLs under any prefix. The namespace is `hominindex`, and every link and the skeleton explorer's
+   data requests follow the prefix:
+
+       path('hominindex/', include('hominindex.urls')),
+
+   The footer's "Curator login" link goes to the project's admin (`admin:index`) if it has one.
+
+4. Settings are optional; set only what differs from the defaults in `hominindex/conf.py`:
+
+   | Setting | Default |
+   |---|---|
+   | `HOMININDEX_VERSION` | `'0.9.0'` (the data release) |
+   | `HOMININDEX_RELEASE_DATE`, `HOMININDEX_DOI`, `HOMININDEX_CONTACT_EMAIL` | `''` |
+   | `HOMININDEX_AUTHORS` | `'Johnson, J.'` |
+   | `HOMININDEX_REPO_URL` | this repository |
+   | `HOMININDEX_ISSUES_URL` | this repository's issues (`''` to use the contact email) |
+   | `HOMININDEX_DATA_LICENSE`, `HOMININDEX_DATA_LICENSE_URL` | CC BY 4.0 |
+   | `CROSSREF_MAILTO` | `''` (an email for Crossref's polite pool, used by `fill_from_doi`) |
+
+   No context processor is needed: HominIndex's pages get these values from its own template tag, so nothing
+   is added to the host site's other pages.
+
+5. Create the tables and collect the static files:
+
+       python manage.py migrate hominindex
+       python manage.py collectstatic
+
+To build the package yourself: `pip install build && python -m build` (the wheel and source archive go in
+`dist/`). CI builds it on every push, installs it into a fresh environment and checks that templates, static
+files and migrations are included.

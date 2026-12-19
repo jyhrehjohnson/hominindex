@@ -68,16 +68,22 @@ if not DEBUG:
 # ---------------------------------------------------------------------------------------------------------------
 # About this release (shown in the site footer, the About page and the data downloads)
 # ---------------------------------------------------------------------------------------------------------------
-HOMINDEX_VERSION = os.environ.get('HOMINDEX_VERSION', '0.9.0')
-HOMINDEX_RELEASE_DATE = os.environ.get('HOMINDEX_RELEASE_DATE', '')        # e.g. 2027-03-01
-HOMINDEX_DOI = os.environ.get('HOMINDEX_DOI', '')                          # Zenodo DOI once released
-HOMINDEX_AUTHORS = 'Johnson, J.'
-HOMINDEX_REPO_URL = 'https://github.com/jyhrehjohnson/hominindex'
-HOMINDEX_ISSUES_URL = os.environ.get('HOMINDEX_ISSUES_URL', HOMINDEX_REPO_URL + '/issues')
-HOMINDEX_CONTACT_EMAIL = os.environ.get('HOMINDEX_CONTACT_EMAIL', '')
-HOMINDEX_DATA_LICENSE = 'CC BY 4.0'
-HOMINDEX_DATA_LICENSE_URL = 'https://creativecommons.org/licenses/by/4.0/'
-CROSSREF_MAILTO = os.environ.get('CROSSREF_MAILTO', HOMINDEX_CONTACT_EMAIL)
+# Each has a default in hominindex/conf.py; set here only what differs. The environment variables may also use
+# the old HOMINDEX_ prefix (deprecated, still read).
+def release_env(name, default=''):
+    return os.environ.get('HOMININDEX_' + name, os.environ.get('HOMINDEX_' + name, default))
+
+
+HOMININDEX_VERSION = release_env('VERSION', '0.9.0')
+HOMININDEX_RELEASE_DATE = release_env('RELEASE_DATE')        # e.g. 2027-03-01
+HOMININDEX_DOI = release_env('DOI')                          # Zenodo DOI once released
+HOMININDEX_AUTHORS = 'Johnson, J.'
+HOMININDEX_REPO_URL = 'https://github.com/jyhrehjohnson/hominindex'
+HOMININDEX_ISSUES_URL = release_env('ISSUES_URL', HOMININDEX_REPO_URL + '/issues')
+HOMININDEX_CONTACT_EMAIL = release_env('CONTACT_EMAIL')
+HOMININDEX_DATA_LICENSE = 'CC BY 4.0'
+HOMININDEX_DATA_LICENSE_URL = 'https://creativecommons.org/licenses/by/4.0/'
+CROSSREF_MAILTO = os.environ.get('CROSSREF_MAILTO', HOMININDEX_CONTACT_EMAIL)
 
 
 # Application definition
@@ -120,7 +126,6 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
-                'hominindex.context_processors.site',
             ],
         },
     },
