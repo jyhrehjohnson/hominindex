@@ -13,7 +13,7 @@ from datetime import date
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
-from django.test import TestCase, override_settings
+from django.test import RequestFactory, TestCase, override_settings
 from django.conf import settings
 from django.contrib import admin
 from django.urls import include, path, reverse
@@ -180,8 +180,12 @@ class PublicSiteTests(TestCase):
                                            status='POLY', character_number='5')
 
     def test_pages_load(self):
-        for name in ('home', 'character_list', 'about', 'downloads', 'publication_list', 'element_list'):
+        for name in ('home', 'character_list', 'about', 'publication_list', 'element_list'):
             self.assertEqual(self.client.get(reverse(f'hominindex:{name}')).status_code, 200, name)
+        # PREPUBLICATION: the Data page and downloads are switched off until publication.
+        # At publication, add 'downloads' back to the list above and delete these two lines.
+        for url in ('/data/', '/data/hominindex.zip', '/data/characters.csv'):
+            self.assertEqual(self.client.get(url).status_code, 404, url)
         self.assertEqual(self.client.get(reverse('hominindex:character_detail', args=[self.c.pk])).status_code, 200)
 
     def test_synonyms_hidden_redirected_and_searchable(self):
@@ -193,15 +197,21 @@ class PublicSiteTests(TestCase):
         self.assertEqual(list(found), [self.c])
 
     def test_downloads(self):
-        r = self.client.get(reverse('hominindex:download_table', args=['characters']))
+        # PREPUBLICATION: the download URLs are switched off, so the views are called directly.
+        # At publication this can go back to self.client.get(reverse('hominindex:download_table', ...)).
+        from django.http import Http404
+        from hominindex import views
+        rf = RequestFactory()
+        r = views.download_table(rf.get('/'), 'characters')
         self.assertEqual(r.status_code, 200)
         text = r.content.decode()
         self.assertIn('Depth of subarcuate fossa', text)
         self.assertIn('Subarcuate fossa depth', text)  # listed as "also recorded as"
-        self.assertEqual(self.client.get(reverse('hominindex:download_table', args=['nonsense'])).status_code, 404)
-        z = zipfile.ZipFile(io.BytesIO(self.client.get(reverse('hominindex:download_bundle')).content))
+        with self.assertRaises(Http404):
+            views.download_table(rf.get('/'), 'nonsense')
+        z = zipfile.ZipFile(io.BytesIO(views.download_bundle(rf.get('/')).content))
         self.assertTrue(any(n.endswith('README.txt') for n in z.namelist()))
-        nex = self.client.get(reverse('hominindex:download_matrix', args=['Strait1997'])).content.decode()
+        nex = views.download_matrix(rf.get('/'), 'Strait1997').content.decode()
         self.assertIn('#NEXUS', nex)
         self.assertIn('(01)', nex)
 
@@ -353,8 +363,9 @@ class HistoryTests(TestCase):
         page = self.client.get(reverse('hominindex:character_detail', args=[self.c.pk])).content.decode()
         self.assertIn('History in the literature', page)
         self.assertIn('Original definition', page)
+        from hominindex import views  # PREPUBLICATION: download URLs are off, so call the view directly
         for name in ('source_states', 'character_relations', 'duplicate_decisions', 'character_sources'):
-            self.assertEqual(self.client.get(reverse('hominindex:download_table', args=[name])).status_code, 200)
+            self.assertEqual(views.download_table(RequestFactory().get('/'), name).status_code, 200)
 
 
 class PrefixedURLs:
@@ -371,7 +382,7 @@ class MountedUnderPrefixTests(TestCase):
         c = make_character('Mastoid process size', uberon_ID='UBERON:0000929')
         self.assertEqual(reverse('hominindex:home'), '/hominindex/')
         for name in ('home', 'character_list', 'state_list', 'fossil_list', 'element_list', 'publication_list',
-                     'browse_by_taxon', 'search', 'skeleton_explorer', 'downloads', 'about'):
+                     'browse_by_taxon', 'search', 'skeleton_explorer', 'about'):  # PREPUBLICATION: add 'downloads' back
             r = self.client.get(reverse(f'hominindex:{name}'))
             self.assertEqual(r.status_code, 200, name)
             self.assertTrue(r.request['PATH_INFO'].startswith('/hominindex/'), name)
@@ -398,8 +409,11 @@ class AppSettingsTests(TestCase):
             with override_settings(HOMININDEX_VERSION='2.0.0'):
                 self.assertEqual(app_settings.VERSION, '2.0.0')
                 about = self.client.get(reverse('hominindex:about')).content.decode()
-                self.assertIn('HominIndex v2.0.0', about)  # footer
-                self.assertIn('<dd>2.0.0</dd>', about)  # the About page's own block
+                self.assertIn('(version 2.0.0)', about)  # the citation
+                # PREPUBLICATION: the footer version and the About page's release block are hidden until
+                # publication. Restore these checks then:
+                # self.assertIn('HominIndex v2.0.0', about)  # footer
+                # self.assertIn('<dd>2.0.0</dd>', about)  # the About page's own block
             with override_settings(HOMINDEX_VERSION='1.5.0'), warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter('always')
                 self.assertEqual(app_settings.VERSION, '1.5.0')  # the old name still works, with a warning
