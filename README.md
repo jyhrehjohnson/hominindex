@@ -30,14 +30,14 @@ text (Characters); re-match taxa (Taxon codings).
 
 ## Publishing
 
-- **Data downloads** are at `/data/`: every table as CSV, a zip of everything with a README, and a NEXUS file for
-  each publication's species-level codings. Each file records the version it came from.
+<!-- - **Data downloads** are at `/data/`: every table as CSV, a zip of everything with a README, and a NEXUS file for
+  each publication's species-level codings. Each file records the version it came from.-->
 - **About and How to cite** are at `/about/`. Release details (version, date, DOI, contact) are set in
   `config/settings.py` as `HOMININDEX_*` settings, or through environment variables (see `.env.example`).
   Each has a default in `hominindex/conf.py`. The old `HOMINDEX_*` names still work but are deprecated.
-- **Duplicate characters:** in the admin, select the duplicates, choose *Merge selected characters*, pick the one
+<!-- - **Duplicate characters:** in the admin, select the duplicates, choose *Merge selected characters*, pick the one
   to keep. The others become synonyms: hidden from lists, their pages redirect, and searching their names still
-  finds the merged character. `report_stats` reports the duplication rate from these.
+  finds the merged character. `report_stats` reports the duplication rate from these. -->
 - **Licenses:** code under MIT (`LICENSE`), data under CC BY 4.0 (`DATA_LICENSE.md`). Citation details are in
   `CITATION.cff`; add your ORCID there.
 
