@@ -13,16 +13,26 @@
 <div class="detail">
 <div class="detail__main">
 
+{# PREPUBLICATION: replace this notice with the commented-out sections below at publication #}
+<section class="section" id="status" aria-labelledby="status-h">
+    <div class="section__head"><h2 id="status-h">Status</h2></div>
+    <div class="prose">
+        <p>HominIndex is in preparation and has not yet been released.</p>
+        <p>The data will be released under <a href="{{ site_data_license_url }}">{{ site_data_license }}</a> on publication.</p>
+    </div>
+</section>
+
 <section class="section" id="cite" aria-labelledby="cite-h">
     <div class="section__head"><h2 id="cite-h">How to cite</h2></div>
     <div class="prose">
         <p>If you use HominIndex, please cite the version you used:</p>
         <p class="small"><code>{{ citation }}</code></p>
         <p>Characters and codings come from published work. Please also cite the original publication for anything
-            you use; every character page and download lists its sources.</p>
+            you use; every character page lists its sources.</p>
     </div>
 </section>
 
+{% comment %}PREPUBLICATION: license section hidden until publication
 <section class="section" aria-labelledby="license-h">
     <div class="section__head"><h2 id="license-h">License</h2></div>
     <div class="prose">
@@ -31,6 +41,7 @@
             You can <a href="{% url 'hominindex:downloads' %}">download all of the data</a>.</p>
     </div>
 </section>
+{% endcomment %}
 
 <section class="section" aria-labelledby="org-h">
     <div class="section__head"><h2 id="org-h">How the data are organised</h2></div>
@@ -72,10 +83,13 @@
 
 <aside class="detail__aside panel" aria-label="Release">
     <dl class="facts">
+        {% comment %}PREPUBLICATION: release details hidden until publication
         <div><dt>Version</dt><dd>{{ site_version }}</dd></div>
         {% if site_release_date %}<div><dt>Released</dt><dd>{{ site_release_date }}</dd></div>{% endif %}
         {% if site_doi %}<div><dt>DOI</dt><dd><a href="https://doi.org/{{ site_doi }}">{{ site_doi }}</a></dd></div>{% endif %}
         <div><dt>Data license</dt><dd><a href="{{ site_data_license_url }}">{{ site_data_license }}</a></dd></div>
+        {% endcomment %}
+        <div><dt>Status</dt><dd>Preview, in preparation</dd></div>
         <div><dt>Sources</dt><dd>{% for pub in publications %}<a href="{% url 'hominindex:publication_detail' pub.pk %}">{{ pub.citation_key }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</dd></div>
     </dl>
 </aside>

@@ -39,7 +39,7 @@ def home(request):
         'total_states': CharacterState.objects.count(),
         'total_elements': SkeletalElement.objects.count(),
         'total_publications': Publication.objects.count(),
-        'total_fossil_scores': FossilCharacterState.objects.count(),
+        'total_fossil_scores': FossilCharacterState.objects.filter(publication__isnull=False).count(),  # PREPUBLICATION
         'region_counts': region_counts,
         'taxa_list': Fossil.objects.values_list('taxon', flat=True).distinct().exclude(taxon=''),
     }
@@ -185,6 +185,7 @@ class CharacterDetailView(generic.DetailView):
         # Specimen-level scores for this character
         context['fossil_scores'] = (FossilCharacterState.objects
                                     .filter(character_state__character=character)
+                                    .filter(publication__isnull=False)  # PREPUBLICATION: hide unpublished 'Database observation' scores
                                     .select_related('fossil', 'character_state', 'publication')
                                     .order_by('fossil__fossil_id'))
 
@@ -200,7 +201,8 @@ class FossilListView(generic.ListView):
     paginate_by = 50
     
     def get_queryset(self):
-        queryset = Fossil.objects.all().annotate(score_count=Count('fossil_character_states'))
+        queryset = Fossil.objects.all().annotate(score_count=Count(  # PREPUBLICATION: published scores only
+            'fossil_character_states', filter=Q(fossil_character_states__publication__isnull=False)))
         
         # Filter by taxon
         taxon = self.request.GET.get('taxon')
@@ -252,7 +254,8 @@ class FossilDetailView(generic.DetailView):
         fossil = self.get_object()
         
         # Get character state assignments with related data
-        context['character_state_assignments'] = fossil.fossil_character_states.select_related(
+        context['character_state_assignments'] = fossil.fossil_character_states.filter(publication__isnull=False)  # PREPUBLICATION: hide unpublished 'Database observation' scores
+        context['character_state_assignments'] = context['character_state_assignments'].select_related(
             'character_state__character', 'publication'
         ).order_by('character_state__character__character', 'publication__year')
         
@@ -506,9 +509,11 @@ class CharacterStateDetailView(generic.DetailView):
         context = super().get_context_data(**kwargs)
         state = self.object
         context['siblings'] = (state.character.states.all()
-                               .annotate(fossil_count=Count('fossil_character_states__fossil', distinct=True))
+                               .annotate(fossil_count=Count('fossil_character_states__fossil', distinct=True,  # PREPUBLICATION
+                                                            filter=Q(fossil_character_states__publication__isnull=False)))
                                .order_by('state_order', 'state_code'))
         context['fossil_scores'] = (state.fossil_character_states
+                                    .filter(publication__isnull=False)  # PREPUBLICATION: hide unpublished 'Database observation' scores
                                     .select_related('fossil', 'publication')
                                     .order_by('fossil__fossil_id'))
         context['taxon_scores'] = (state.taxon_scores
