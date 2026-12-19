@@ -78,7 +78,7 @@ HominIndex is also a Django app that other sites can install; Paleo Core mounts 
 
 1. Install a released version (Python 3.12+, Django 5.2), pinned to a tag:
 
-       pip install "hominindex @ git+https://github.com/jyhrehjohnson/hominindex@v0.1.0"
+       pip install "hominindex @ git+https://github.com/jyhrehjohnson/hominindex@v0.2.0"
 
    This brings Django and django-import-export; the database driver is the project's choice.
 
