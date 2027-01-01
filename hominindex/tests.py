@@ -5,6 +5,7 @@ to create databases (it has it by default on a Mac install).
 """
 import csv
 import io
+import json
 import os
 import tempfile
 import warnings
@@ -73,6 +74,27 @@ class MatchingTests(TestCase):
 
 
 class SignalTests(TestCase):
+    def test_loaddata_preserves_blank_character_element_fields(self):
+        fixture = [
+            {'model': 'hominindex.skeletalelement', 'pk': 1, 'fields': {
+                'name': 'Temporal', 'anatomical_region': 'CR', 'uberon_ID': 'UBERON:0001678',
+                'description': None, 'notes': None,
+                'created_at': '2026-01-01T00:00:00Z', 'updated_at': '2026-01-01T00:00:00Z',
+            }},
+            {'model': 'hominindex.character', 'pk': 1, 'fields': {
+                'character': 'Mastoid process size', 'character_type': 'D', 'multistate_type': '',
+                'skeletal_elements': [1],
+            }},
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, 'fixture.json')
+            with open(path, 'w', encoding='utf-8') as handle:
+                json.dump(fixture, handle)
+            call_command('loaddata', path, verbosity=0)
+
+        character = Character.objects.get(pk=1)
+        self.assertEqual((character.anatomical_region, character.uberon_ID), (None, None))
+
     def test_states_update_count_and_text(self):
         c = make_character('Sagittal crest')
         self.assertEqual((c.number_of_states, c.state_code), (2, 'Absent (0); Present (1)'))

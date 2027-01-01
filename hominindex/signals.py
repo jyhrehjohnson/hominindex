@@ -41,12 +41,15 @@ def character_state_changed(sender, instance, raw=False, **kwargs):
 @receiver(post_save, sender=Character)
 def character_saved(sender, instance, raw=False, **kwargs):
     if raw:
+        instance._loading_fixture = True
         return
     sync_elements(instance)
 
 
 @receiver(m2m_changed, sender=Character.skeletal_elements.through)
 def character_elements_changed(sender, instance, action, reverse, **kwargs):
+    if getattr(instance, '_loading_fixture', False):
+        return
     if action == 'post_add' and not reverse:
         sync_elements(instance)
 
